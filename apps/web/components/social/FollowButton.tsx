@@ -24,17 +24,19 @@ export function FollowButton({
   }
   const queryClient = useQueryClient();
   const toast = useToast();
+  // The action is decided at tap time and passed in. Reading `current` inside mutationFn saw the optimistic state
+  // set by onMutate (React Query calls the latest mutationFn after the re-render), so Follow sent an unfollow.
   const mutation = useMutation({
-    mutationFn: async () => {
-      if (current) {
+    mutationFn: async (action: "follow" | "unfollow") => {
+      if (action === "unfollow") {
         await unfollowUser(userId);
         return null;
       }
       return followUser(userId);
     },
-    onMutate: () => {
+    onMutate: (action) => {
       const previous = current;
-      setCurrent(previous ? null : "accepted");
+      setCurrent(action === "unfollow" ? null : "accepted");
       return previous;
     },
     onSuccess: (next) => {
@@ -59,7 +61,7 @@ export function FollowButton({
       onClick={(event) => {
         event.preventDefault();
         if (current && !window.confirm(current === "pending" ? "Cancel your follow request?" : "Unfollow?")) return;
-        mutation.mutate();
+        mutation.mutate(current ? "unfollow" : "follow");
       }}
     >
       {label}

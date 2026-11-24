@@ -80,8 +80,10 @@ export function draftItemFromHit(hit: FoodHit, quantity: number, unit: ServingUn
 // Badge from the food's tier and source: IFCT / USDA / BLS / Recipe / Unverified / Mine / AI estimate.
 export function badgeLabel(item: { source: FoodSource | string; tier?: string | null; own?: boolean; is_own?: boolean; source_ref?: string | null }): string {
   if (item.own || item.is_own || item.tier === "user" || item.source === "user") return "Mine";
-  if (item.tier === "ai_estimate" || item.source === "ai") return "AI estimate";
+  // The tier is the food DB's own label; the draft's coarse source only decides when there's no tier.
   if (item.tier === "recipe_calculated") return "Recipe";
+  if (item.tier === "lab_verified" && item.source === "ai") return "Verified";
+  if (item.tier === "ai_estimate" || item.source === "ai") return "AI estimate";
   if (item.tier === "community" || item.source === "barcode") return "Unverified";
   const text = `${item.source} ${item.source_ref ?? ""}`;
   if (/ifct/i.test(text)) return "IFCT";

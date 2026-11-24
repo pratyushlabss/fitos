@@ -156,9 +156,12 @@ function per100Of(c: { kcal: unknown; protein_g: unknown; carbs_g: unknown; fat_
   return { kcal: n(c.kcal), protein_g: n(c.protein_g), carbs_g: n(c.carbs_g), fat_g: n(c.fat_g), fibre_g: n(c.fibre_g) };
 }
 
-function sourceOf(c: { source: string; is_own?: boolean; verified?: boolean }): FoodSource {
+// Food DB rows carry free-text sources ("IFCT 2017 (NIN Hyderabad)", "FitOS recipe calc..."): those are database
+// rows, not AI output. Only tier ai_estimate (or source "ai") is an AI estimate; the badge then follows the tier.
+function sourceOf(c: { source: string; is_own?: boolean; verified?: boolean; tier?: string | null }): FoodSource {
   if (c.is_own) return "user";
-  return (["ifct", "ai", "user", "barcode", "verified"].includes(c.source) ? c.source : "ai") as FoodSource;
+  if (["ifct", "ai", "user", "barcode", "verified"].includes(c.source)) return c.source as FoodSource;
+  return c.tier === "ai_estimate" ? "ai" : "verified";
 }
 
 // ---------- parsing ----------
@@ -249,7 +252,7 @@ async function loadDishIngredients(ctx: Ctx, dishIds: string[]): Promise<Map<str
   const client = ctx.userId ? ctx.user : ctx.admin;
   const { data } = await client
     .from("dish_ingredients")
-    .select("dish_food_id, grams_per_serving, notes, position, ingredient:foods!dish_ingredients_ingredient_food_id_fkey(id, name, source, verified, owner_id, food_nutrition(calories, protein_g, carbs_g, fat_g, fiber_g))")
+    .select("dish_food_id, grams_per_serving, notes, position, ingredient:foods!dish_ingredients_ingredient_food_id_fkey(id, name, source, verified, owner_id, tier, food_nutrition(calories, protein_g, carbs_g, fat_g, fiber_g))")
     .in("dish_food_id", dishIds)
     .order("position");
   for (const row of (data ?? []) as unknown as DishRow[]) {
@@ -263,7 +266,7 @@ async function loadDishIngredients(ctx: Ctx, dishIds: string[]): Promise<Map<str
       name: String(food.name),
       grams: n(row.grams_per_serving),
       per100: per100Of({ kcal: nutrition?.calories, protein_g: nutrition?.protein_g, carbs_g: nutrition?.carbs_g, fat_g: nutrition?.fat_g, fibre_g: nutrition?.fiber_g }),
-      source: sourceOf({ source: String(food.source), is_own: Boolean(food.owner_id) }),
+      source: sourceOf({ source: String(food.source), is_own: Boolean(food.owner_id), tier: food.tier as string | null }),
       notes: row.notes,
     });
     map.set(row.dish_food_id, list);

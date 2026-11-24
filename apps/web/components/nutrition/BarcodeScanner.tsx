@@ -55,7 +55,7 @@ export function BarcodeScanner({ onDetected, onError }: { onDetected: (code: str
   return (
     <div>
       <div id={elementId} className="overflow-hidden rounded-2xl border border-white/10 bg-black" style={{ minHeight: 200 }} />
-      {error ? <p className="mt-2 text-xs text-amber-200">{error}</p> : <p className="mt-2 text-xs text-slate-500">Point the camera at the barcode.</p>}
+      {error ? (onError ? null : <p className="mt-2 text-xs text-amber-200">{error}</p>) : <p className="mt-2 text-xs text-slate-500">Point the camera at the barcode.</p>}
     </div>
   );
 }
