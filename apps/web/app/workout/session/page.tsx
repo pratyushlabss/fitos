@@ -2,6 +2,7 @@
 
 import type { UnitSystem, Visibility, Workout, WorkoutSet } from "@fitos/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Check, LineChart, MoreHorizontal, Plus, Repeat, Timer, Trash2, TrendingUp, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -10,6 +11,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { useProfile } from "@/components/auth/AuthProvider";
 import { Button } from "@/components/ui/Button";
 import { Field, Segmented, TextArea, TextInput } from "@/components/ui/Field";
+import { ActivityRings } from "@/components/ui/ActivityRings";
 import { Sheet } from "@/components/ui/Sheet";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
@@ -32,7 +34,8 @@ import {
 import { formatClock } from "@/lib/logic/format";
 import { recommendForSets } from "@/lib/logic/progression";
 import { formatWeight, fromDisplayWeight, toDisplayWeight, weightUnit } from "@/lib/logic/units";
-import { completedSetCount, workoutVolume } from "@/lib/logic/workout";
+import { completedSetCount, estimatedOneRepMax, workoutVolume } from "@/lib/logic/workout";
+import { haptic } from "@/lib/useReducedMotion";
 import { formatVolume } from "@/lib/logic/units";
 
 const REST_DEFAULT = 90;
@@ -123,17 +126,17 @@ function Session() {
 
   return (
     <>
-      <header className="mb-5 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs uppercase tracking-[0.18em] text-accent">Live session</p>
-          <h1 className="mt-2 truncate text-2xl font-semibold tracking-tight">{workout.title}</h1>
-          <p className="mt-1 text-sm text-muted">
-            {formatClock(elapsed)} · {completedSetCount(workout)} sets · {formatVolume(workoutVolume(workout.exercises), units)}
+      {/* Sticky glass header: live clock, sets and volume always in view while logging. */}
+      <header className="glass sticky top-[calc(env(safe-area-inset-top)+0.5rem)] z-10 -mx-1 mb-4 flex items-center gap-3 rounded-[26px] py-2 pl-4 pr-2">
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-base font-semibold text-fg">{workout.title}</h1>
+          <p className="num text-xs text-muted">
+            <span className="text-fg">{formatClock(elapsed)}</span> · {completedSetCount(workout)} {completedSetCount(workout) === 1 ? "set" : "sets"} · {formatVolume(workoutVolume(workout.exercises), units)}
           </p>
         </div>
-        <Button className="shrink-0" onClick={() => setFinishing(true)}>
+        <button className="press h-10 shrink-0 rounded-full bg-[rgb(var(--ring-2-a))] px-4 text-sm font-semibold text-black" onClick={() => setFinishing(true)}>
           Finish
-        </Button>
+        </button>
       </header>
 
       <div className="space-y-4">
@@ -141,72 +144,21 @@ function Session() {
           <EmptyState title="No exercises yet" body="Add your first exercise to start logging sets." />
         ) : null}
 
-        {workout.exercises.map((exercise) => (
-          <section key={exercise.id} className="rounded-3xl border border-white/10 bg-slate-900/80 p-4">
-            <div className="mb-3 flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="truncate text-base font-semibold text-white">{exercise.exercise_name}</h2>
-                <p className="text-xs capitalize text-slate-500">
-                  {[exercise.muscle_group, exercise.equipment].filter(Boolean).join(" · ") || "custom"}
-                </p>
-              </div>
-              <button className="rounded-full p-2 text-slate-400 hover:bg-white/5" aria-label="Exercise options" onClick={() => setMenu(exercise.id)}>
-                <MoreHorizontal size={18} />
-              </button>
-            </div>
-
-            <OverloadHint
-              exerciseName={exercise.exercise_name}
-              workoutId={workout.id}
-              units={units}
-              onUse={(weight_kg, reps) => {
-                const open = exercise.sets.find((s) => !s.completed && !s.is_warmup);
-                if (open) saveSet.mutate({ setId: open.id, patch: { weight_kg, reps } });
-                else mutate.mutate(() => addSet(exercise.id, { set_index: (exercise.sets.at(-1)?.set_index ?? -1) + 1, reps, weight_kg, rpe: null, is_warmup: false, completed: false }));
-              }}
-            />
-            <div className="grid grid-cols-[28px_1fr_1fr_64px_44px] items-center gap-2 px-1 text-[11px] uppercase tracking-[0.12em] text-slate-500">
-              <span>Set</span>
-              <span>{weightUnit(units)}</span>
-              <span>Reps</span>
-              <span>RPE</span>
-              <span className="text-center">Done</span>
-            </div>
-            <div className="mt-1 space-y-1.5">
-              {exercise.sets.map((set, index) => (
-                <SetRow
-                  key={set.id}
-                  set={set}
-                  index={index}
-                  units={units}
-                  onSave={(patch) => {
-                    saveSet.mutate({ setId: set.id, patch });
-                    if (patch.completed) setRest({ endsAt: Date.now() + restDuration * 1000, duration: restDuration });
-                  }}
-                  onMenu={() => setSetOptions(set)}
-                />
-              ))}
-            </div>
-            <Button
-              variant="ghost"
-              className="mt-2 w-full gap-2 text-xs"
-              onClick={() => {
-                const last = exercise.sets.at(-1);
-                mutate.mutate(() =>
-                  addSet(exercise.id, {
-                    set_index: (last?.set_index ?? -1) + 1,
-                    reps: last?.reps ?? 8,
-                    weight_kg: last?.weight_kg ?? 0,
-                    rpe: null,
-                    is_warmup: false,
-                    completed: false,
-                  }),
-                );
-              }}
-            >
-              <Plus size={14} /> Add set
-            </Button>
-          </section>
+        {workout.exercises.map((exercise, exerciseIndex) => (
+          <ExerciseCard
+            key={exercise.id}
+            exercise={exercise}
+            position={exerciseIndex + 1}
+            workoutId={workout.id}
+            units={units}
+            onMenu={() => setMenu(exercise.id)}
+            onSetMenu={setSetOptions}
+            onSave={(setId, patch) => {
+              saveSet.mutate({ setId, patch });
+              if (patch.completed) setRest({ endsAt: Date.now() + restDuration * 1000, duration: restDuration });
+            }}
+            onAddSet={(values) => mutate.mutate(() => addSet(exercise.id, values))}
+          />
         ))}
 
         <Button variant="secondary" className="w-full gap-2" onClick={() => setPicker({ mode: "add" })}>
@@ -228,24 +180,38 @@ function Session() {
         </Button>
       </div>
 
-      {rest ? (
-        <div className="fixed inset-x-0 bottom-[calc(var(--nav-h)+env(safe-area-inset-bottom))] z-30 mx-auto flex w-[calc(100%-32px)] max-w-[398px] items-center gap-3 rounded-2xl border border-emerald-300/30 bg-slate-900/95 px-4 py-3 shadow-xl backdrop-blur">
-          <Timer size={18} className="text-emerald-300" />
-          <div className="flex-1">
-            <p className="text-xs text-slate-400">Rest</p>
-            <p className="text-lg font-semibold tabular-nums text-white">{formatClock(restLeft)}</p>
-          </div>
-          <button className="rounded-lg px-2 py-1 text-sm text-slate-300" onClick={() => setRest({ ...rest, endsAt: rest.endsAt - 15000 })}>
-            −15
-          </button>
-          <button className="rounded-lg px-2 py-1 text-sm text-slate-300" onClick={() => setRest({ ...rest, endsAt: rest.endsAt + 15000 })}>
-            +15
-          </button>
-          <button className="rounded-lg p-1 text-slate-400" aria-label="Skip rest" onClick={() => setRest(null)}>
-            <X size={16} />
-          </button>
-        </div>
-      ) : null}
+      <AnimatePresence>
+        {rest ? (
+          <motion.div
+            key="rest"
+            initial={{ y: 40, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 40, opacity: 0 }}
+            transition={{ type: "spring", stiffness: 420, damping: 34 }}
+            className="glass fixed inset-x-0 bottom-[calc(var(--nav-h)+env(safe-area-inset-bottom))] z-30 mx-auto flex w-[calc(100%-24px)] max-w-[406px] items-center gap-3 rounded-[26px] py-2 pl-2 pr-2"
+            role="timer"
+            aria-label={`Rest ${formatClock(restLeft)}`}
+          >
+            <span className="relative flex h-12 w-12 shrink-0 items-center justify-center">
+              <ActivityRings size={48} stroke={5} rings={[{ label: "Rest", value: rest.duration ? restLeft / rest.duration : 0, color: "ring-3" }]} />
+              <Timer size={16} className="absolute text-fg" />
+            </span>
+            <div className="flex-1">
+              <p className="text-[11px] text-muted">Rest</p>
+              <p className="num text-xl font-semibold leading-none text-fg">{formatClock(restLeft)}</p>
+            </div>
+            <button className="press num h-10 rounded-full border border-line px-3 text-sm text-fg" onClick={() => setRest({ ...rest, endsAt: rest.endsAt - 15000, duration: Math.max(15, rest.duration - 15) })}>
+              −15
+            </button>
+            <button className="press num h-10 rounded-full border border-line px-3 text-sm text-fg" onClick={() => setRest({ ...rest, endsAt: rest.endsAt + 15000, duration: rest.duration + 15 })}>
+              +15
+            </button>
+            <button className="press h-10 rounded-full bg-max px-3.5 text-sm font-semibold text-bg" onClick={() => setRest(null)}>
+              Skip
+            </button>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
 
       <Sheet open={menu !== null} onClose={() => setMenu(null)} title="Exercise">
         {(() => {
@@ -310,6 +276,21 @@ function Session() {
                 );
               })}
             </div>
+            <p className="eyebrow pt-2">Effort (RPE)</p>
+            <div className="grid grid-cols-6 gap-1.5">
+              {[null, 6, 7, 8, 9, 10].map((rpe) => (
+                <button
+                  key={String(rpe)}
+                  className={`press num h-10 rounded-full border text-sm ${setOptions.rpe === rpe ? "border-fg bg-surface-2 font-semibold text-fg" : "border-line text-fg"}`}
+                  onClick={() => {
+                    saveSet.mutate({ setId: setOptions.id, patch: { rpe } });
+                    setSetOptions(null);
+                  }}
+                >
+                  {rpe ?? "–"}
+                </button>
+              ))}
+            </div>
             <p className="eyebrow pt-2">Reps in reserve</p>
             <div className="grid grid-cols-6 gap-1.5">
               {[null, 0, 1, 2, 3, 4].map((rir) => (
@@ -373,74 +354,100 @@ function Session() {
   );
 }
 
+// One set: Previous (tap to copy) | weight | reps | done. Completing springs the check, tints the row and, when it
+// beats this exercise's best weight or estimated 1RM, pops a PR badge.
 function SetRow({
   set,
   index,
   units,
+  previous,
+  bests,
   onSave,
   onMenu,
 }: {
   set: WorkoutSet;
   index: number;
   units: "metric" | "imperial";
+  previous: WorkoutSet | null;
+  bests: { weight: number; e1rm: number } | null;
   onSave: (patch: Partial<Omit<WorkoutSet, "id">>) => void;
   onMenu: () => void;
 }) {
-  const [weight, setWeight] = useState(() => String(toDisplayWeight(set.weight_kg, units)));
-  const [reps, setReps] = useState(() => String(set.reps));
-  const [rpe, setRpe] = useState(() => (set.rpe === null ? "" : String(set.rpe)));
+  const reduced = useReducedMotion();
+  const [weight, setWeight] = useState(() => (set.weight_kg ? String(toDisplayWeight(set.weight_kg, units)) : ""));
+  const [reps, setReps] = useState(() => (set.reps ? String(set.reps) : ""));
 
   useEffect(() => {
-    setWeight(String(toDisplayWeight(set.weight_kg, units)));
-    setReps(String(set.reps));
-    setRpe(set.rpe === null ? "" : String(set.rpe));
-  }, [set.weight_kg, set.reps, set.rpe, units]);
+    setWeight(set.weight_kg ? String(toDisplayWeight(set.weight_kg, units)) : "");
+    setReps(set.reps ? String(set.reps) : "");
+  }, [set.weight_kg, set.reps, units]);
 
   function values() {
     return {
       weight_kg: fromDisplayWeight(Math.max(0, Number(weight) || 0), units),
       reps: Math.max(0, Math.round(Number(reps) || 0)),
-      rpe: rpe === "" ? null : Math.min(10, Math.max(1, Number(rpe))),
     };
   }
 
   function saveIfChanged() {
     const next = values();
-    if (next.weight_kg !== set.weight_kg || next.reps !== set.reps || next.rpe !== set.rpe) onSave(next);
+    if (next.weight_kg !== set.weight_kg || next.reps !== set.reps) onSave(next);
   }
 
-  const inputClass =
-    "w-full rounded-lg border border-white/10 bg-slate-950/70 px-2 py-2 text-center text-base text-white outline-none focus:border-emerald-300/40";
+  const warmup = set.is_warmup || set.set_type === "warmup";
+  const label = warmup ? "W" : set.set_type === "drop" ? "D" : set.set_type === "failure" ? "F" : String(index + 1);
+  const isPr = Boolean(set.completed && !warmup && bests && set.reps > 0 && set.weight_kg > 0 && (set.weight_kg > bests.weight || estimatedOneRepMax(set.weight_kg, set.reps) > bests.e1rm));
+  const inputClass = `num w-full rounded-xl border px-1 py-2 text-center text-base outline-none transition-colors ${set.completed ? "border-transparent bg-transparent font-semibold text-fg" : "border-line bg-bg text-fg focus:border-fg"}`;
 
   return (
-    <div className={`grid grid-cols-[28px_1fr_1fr_64px_44px] items-center gap-2 rounded-xl px-1 py-1 ${set.completed ? "bg-emerald-400/10" : ""}`}>
-      <button
-        className={`text-sm font-semibold ${set.is_warmup ? "text-amber-300" : "text-slate-300"}`}
-        aria-label={`Set ${index + 1} options`}
-        onClick={onMenu}
-      >
-        {set.is_warmup || set.set_type === "warmup" ? "W" : set.set_type === "drop" ? "D" : set.set_type === "failure" ? "F" : index + 1}
+    <motion.div
+      layout={!reduced}
+      className={`relative grid grid-cols-[30px_1fr_64px_56px_44px] items-center gap-1.5 rounded-xl px-1 py-1 transition-colors duration-300 ${set.completed ? "bg-[rgb(var(--ring-2-a)/0.16)]" : ""}`}
+    >
+      <button className={`press num h-9 text-sm font-semibold ${warmup ? "text-[rgb(var(--ring-4-a))]" : "text-muted"}`} aria-label={`Set ${index + 1} options`} onClick={onMenu}>
+        {label}
       </button>
-      <input className={inputClass} inputMode="decimal" value={weight} onChange={(event) => setWeight(event.target.value.replace(/[^\d.]/g, ""))} onBlur={saveIfChanged} aria-label="Weight" />
-      <input className={inputClass} inputMode="numeric" value={reps} onChange={(event) => setReps(event.target.value.replace(/\D/g, ""))} onBlur={saveIfChanged} aria-label="Reps" />
-      <select className={`${inputClass} px-1`} value={rpe} onChange={(event) => { setRpe(event.target.value); onSave({ ...values(), rpe: event.target.value === "" ? null : Number(event.target.value) }); }} aria-label="RPE">
-        <option value="">–</option>
-        {[6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10].map((value) => (
-          <option key={value} value={value}>
-            {value}
-          </option>
-        ))}
-      </select>
       <button
-        className={`mx-auto flex h-9 w-9 items-center justify-center rounded-lg border ${
-          set.completed ? "border-emerald-300/50 bg-emerald-400 text-slate-950" : "border-white/15 text-slate-500"
-        }`}
+        className="press num truncate text-left text-xs text-muted disabled:opacity-60"
+        disabled={!previous || set.completed}
+        aria-label={previous ? `Use previous: ${toDisplayWeight(previous.weight_kg, units)} by ${previous.reps}` : "No previous set"}
+        onClick={() => previous && onSave({ weight_kg: previous.weight_kg, reps: previous.reps })}
+      >
+        {previous ? `${toDisplayWeight(previous.weight_kg, units)} × ${previous.reps}` : "–"}
+      </button>
+      <input className={inputClass} inputMode="decimal" placeholder={previous ? String(toDisplayWeight(previous.weight_kg, units)) : "0"} value={weight} onChange={(event) => setWeight(event.target.value.replace(/[^\d.]/g, ""))} onBlur={saveIfChanged} aria-label="Weight" />
+      <input className={inputClass} inputMode="numeric" placeholder={previous ? String(previous.reps) : "0"} value={reps} onChange={(event) => setReps(event.target.value.replace(/\D/g, ""))} onBlur={saveIfChanged} aria-label="Reps" />
+      <motion.button
+        whileTap={reduced ? undefined : { scale: 0.85 }}
+        animate={set.completed && !reduced ? { scale: [1, 1.18, 1] } : { scale: 1 }}
+        transition={{ duration: 0.32 }}
+        className={`mx-auto flex h-10 w-10 items-center justify-center rounded-xl border transition-colors duration-200 ${set.completed ? "border-transparent bg-[rgb(var(--ring-2-a))] text-black" : "border-line text-muted"}`}
         aria-label={set.completed ? "Mark set not done" : "Mark set done"}
-        onClick={() => onSave({ ...values(), completed: !set.completed })}
+        onClick={() => {
+          // Empty fields take the previous set's numbers, like typing them.
+          const next = values();
+          const filled = { weight_kg: next.weight_kg || (weight === "" && previous ? previous.weight_kg : 0), reps: next.reps || (reps === "" && previous ? previous.reps : 0) };
+          if (!set.completed && filled.reps === 0) return;
+          if (!set.completed) haptic(12);
+          onSave({ ...filled, completed: !set.completed });
+        }}
       >
-        <Check size={16} />
-      </button>
-    </div>
+        <Check size={18} strokeWidth={3} />
+      </motion.button>
+      <AnimatePresence>
+        {isPr ? (
+          <motion.span
+            initial={reduced ? false : { scale: 0, rotate: -20, opacity: 0 }}
+            animate={{ scale: 1, rotate: 0, opacity: 1 }}
+            exit={{ scale: 0, opacity: 0 }}
+            transition={{ type: "spring", stiffness: 520, damping: 18 }}
+            className="pointer-events-none absolute -top-1.5 right-11 rounded-full bg-gradient-to-r from-[rgb(var(--ring-4-a))] to-[rgb(var(--ring-4-b))] px-1.5 py-px text-[9px] font-bold tracking-wide text-black shadow"
+          >
+            PR
+          </motion.span>
+        ) : null}
+      </AnimatePresence>
+    </motion.div>
   );
 }
 
@@ -542,5 +549,86 @@ function OverloadHint({ exerciseName, workoutId, units, onUse }: { exerciseName:
         Use
       </button>
     </div>
+  );
+}
+
+// One exercise in the live session. Loads its history once: the next-set hint, the Previous column (last session's
+// set at the same position) and the bests used to flag PRs as sets are completed.
+function ExerciseCard({
+  exercise,
+  position,
+  workoutId,
+  units,
+  onMenu,
+  onSetMenu,
+  onSave,
+  onAddSet,
+}: {
+  exercise: Workout["exercises"][number];
+  position: number;
+  workoutId: string;
+  units: UnitSystem;
+  onMenu: () => void;
+  onSetMenu: (set: WorkoutSet) => void;
+  onSave: (setId: string, patch: Partial<Omit<WorkoutSet, "id">>) => void;
+  onAddSet: (values: Omit<WorkoutSet, "id">) => void;
+}) {
+  const history = useQuery({ queryKey: ["exercise-history", exercise.exercise_name, "last"], queryFn: () => exerciseHistory(exercise.exercise_name, 10), staleTime: 300_000 });
+  const past = (history.data ?? []).filter((s) => s.workout_id !== workoutId);
+  const lastSets = past.at(-1)?.sets.filter((s) => s.completed) ?? [];
+  const working = past.flatMap((s) => s.sets).filter((s) => s.completed && !s.is_warmup && s.set_type !== "warmup" && s.reps > 0);
+  // No earlier working sets: today's sets are the baseline, not PRs.
+  const bests = working.length ? { weight: Math.max(...working.map((s) => s.weight_kg)), e1rm: Math.max(...working.map((s) => estimatedOneRepMax(s.weight_kg, s.reps))) } : null;
+  const done = exercise.sets.filter((s) => s.completed).length;
+  return (
+    <section className="rounded-card border border-line bg-surface-1 p-4" aria-label={exercise.exercise_name}>
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="num flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-max text-sm font-semibold text-bg">{position}</span>
+          <div className="min-w-0">
+            <h2 className="truncate text-base font-semibold text-fg">{exercise.exercise_name}</h2>
+            <p className="text-xs capitalize text-muted">
+              {[exercise.muscle_group, exercise.equipment].filter(Boolean).join(" · ") || "custom"} · {done}/{exercise.sets.length} done
+            </p>
+          </div>
+        </div>
+        <button className="press -mr-1 flex h-10 w-10 items-center justify-center rounded-full text-muted" aria-label="Exercise options" onClick={onMenu}>
+          <MoreHorizontal size={18} />
+        </button>
+      </div>
+
+      <OverloadHint
+        exerciseName={exercise.exercise_name}
+        workoutId={workoutId}
+        units={units}
+        onUse={(weight_kg, reps) => {
+          const open = exercise.sets.find((s) => !s.completed && !s.is_warmup);
+          if (open) onSave(open.id, { weight_kg, reps });
+          else onAddSet({ set_index: (exercise.sets.at(-1)?.set_index ?? -1) + 1, reps, weight_kg, rpe: null, is_warmup: false, completed: false });
+        }}
+      />
+
+      <div className="grid grid-cols-[30px_1fr_64px_56px_44px] items-center gap-1.5 px-1 text-[10px] uppercase tracking-[0.12em] text-muted">
+        <span className="text-center">Set</span>
+        <span>Previous</span>
+        <span className="text-center">{weightUnit(units)}</span>
+        <span className="text-center">Reps</span>
+        <span className="text-center">✓</span>
+      </div>
+      <div className="mt-1 space-y-1">
+        {exercise.sets.map((set, index) => (
+          <SetRow key={set.id} set={set} index={index} units={units} previous={lastSets[index] ?? null} bests={bests} onSave={(patch) => onSave(set.id, patch)} onMenu={() => onSetMenu(set)} />
+        ))}
+      </div>
+      <button
+        className="press mt-2 flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-surface-2 text-xs font-medium text-fg"
+        onClick={() => {
+          const last = exercise.sets.at(-1);
+          onAddSet({ set_index: (last?.set_index ?? -1) + 1, reps: last?.reps ?? 0, weight_kg: last?.weight_kg ?? 0, rpe: null, is_warmup: false, completed: false });
+        }}
+      >
+        <Plus size={14} /> Add set
+      </button>
+    </section>
   );
 }

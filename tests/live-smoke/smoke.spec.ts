@@ -109,6 +109,26 @@ test.describe.serial("live smoke (iPhone 14)", () => {
     await page.waitForURL((u) => !u.pathname.includes("/detail"));
   });
 
+  test("workout logger: blank workout, set done with rest timer, discard", async () => {
+    await page.goto("/workout");
+    await page.getByRole("button", { name: "Blank" }).click();
+    await page.waitForURL(/\/workout\/session/);
+    await page.getByRole("button", { name: /Add exercise/ }).first().click();
+    await page.getByPlaceholder("Search exercises").fill("bench");
+    await page.getByRole("button", { name: /Bench Press/i }).first().click();
+    const row = page.getByRole("region", { name: /Bench Press/i }).first();
+    await row.getByLabel("Weight").first().fill("60");
+    await row.getByLabel("Reps").first().fill("10");
+    await row.getByRole("button", { name: "Mark set done" }).first().click();
+    await expect(row.getByRole("button", { name: "Mark set not done" }).first()).toBeVisible();
+    await expect(page.getByRole("timer")).toBeVisible();
+    await shot(page, "03f-logger");
+    await page.getByRole("button", { name: "Skip" }).click();
+    page.once("dialog", (dialog) => void dialog.accept());
+    await page.getByRole("button", { name: /Discard workout/ }).click();
+    await page.waitForURL((u) => !u.pathname.includes("/session"));
+  });
+
   test("search idli: ~39 kcal per 40 g piece from the food DB", async () => {
     await page.goto("/nutrition");
     await page.getByRole("button", { name: /^Add$/ }).first().click();
