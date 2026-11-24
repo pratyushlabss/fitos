@@ -34,6 +34,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { StatCard } from "@/components/ui/StatCard";
 import { Skeleton } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
+import { PrivacyActions } from "@/components/profile/PrivacyActions";
 import { signOut } from "@/lib/data/auth";
 import { listMeasurements } from "@/lib/data/body";
 import { exportMyData } from "@/lib/data/export";
@@ -240,6 +241,8 @@ export default function ProfilePage() {
             </button>
           </div>
         </SectionCard>
+
+        <PrivacyActions />
 
         <Button
           variant="ghost"

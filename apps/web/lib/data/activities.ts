@@ -54,3 +54,10 @@ export async function saveActivity(draft: ActivityDraft): Promise<Activity> {
 export async function deleteActivity(id: string): Promise<void> {
   unwrap(await supabase.from("activities").delete().eq("id", id));
 }
+
+// Privacy: drop every recorded route map but keep each activity's distance, time and pace.
+export async function clearAllRoutes(): Promise<number> {
+  const userId = await currentUserId();
+  const rows = unwrap(await supabase.from("activities").update({ polyline: null }).eq("user_id", userId).not("polyline", "is", null).select("id"));
+  return (rows ?? []).length;
+}

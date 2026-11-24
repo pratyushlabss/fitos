@@ -1,12 +1,13 @@
 "use client";
 
-import { Activity, Bookmark, ChevronRight, Heart, MessageCircle, MoreHorizontal, Share2, Trash2 } from "lucide-react";
+import { Activity, Bookmark, ChevronRight, Flag, Heart, MessageCircle, MoreHorizontal, Share2, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
 import { useAuth, useProfile } from "@/components/auth/AuthProvider";
 import { usePostActions } from "@/components/social/usePostActions";
 import { Avatar } from "@/components/ui/Avatar";
+import { ReportSheet } from "@/components/social/ReportSheet";
 import { Sheet } from "@/components/ui/Sheet";
 import { useToast } from "@/components/ui/Toast";
 import type { FeedPostWithMedia } from "@/lib/data/social";
@@ -29,6 +30,7 @@ export function PostCard({ post, linkToPost = true }: { post: FeedPostWithMedia;
   const toast = useToast();
   const { like, save, remove } = usePostActions();
   const [menu, setMenu] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const mine = post.user_id === userId;
   const postHref = `/social/post?id=${post.id}`;
   const duration =
@@ -66,11 +68,9 @@ export function PostCard({ post, linkToPost = true }: { post: FeedPostWithMedia;
         >
           <Bookmark size={18} fill={post.saved_by_me ? "currentColor" : "none"} />
         </button>
-        {mine ? (
-          <button aria-label="Post options" className="text-slate-500 hover:text-white" onClick={() => setMenu(true)}>
-            <MoreHorizontal size={18} />
-          </button>
-        ) : null}
+        <button aria-label="Post options" className="text-slate-500 hover:text-white" onClick={() => setMenu(true)}>
+          <MoreHorizontal size={18} />
+        </button>
       </div>
 
       {post.body && post.post_type !== "workout" ? <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-200">{post.body}</p> : null}
@@ -143,7 +143,8 @@ export function PostCard({ post, linkToPost = true }: { post: FeedPostWithMedia;
         </button>
       </div>
 
-      <Sheet open={menu} onClose={() => setMenu(false)} title="Your post">
+      <Sheet open={menu} onClose={() => setMenu(false)} title={mine ? "Your post" : "Post"}>
+        {mine ? (
         <button
           className="mb-2 flex w-full items-center gap-3 rounded-xl border border-rose-400/20 bg-rose-500/5 p-3 text-left text-sm text-rose-200"
           onClick={() => {
@@ -153,7 +154,19 @@ export function PostCard({ post, linkToPost = true }: { post: FeedPostWithMedia;
         >
           <Trash2 size={16} /> Delete post
         </button>
+        ) : (
+          <button
+            className="mb-2 flex w-full items-center gap-3 rounded-xl border border-line p-3 text-left text-sm text-fg"
+            onClick={() => {
+              setMenu(false);
+              setReporting(true);
+            }}
+          >
+            <Flag size={16} /> Report post
+          </button>
+        )}
       </Sheet>
+      <ReportSheet target={reporting ? { type: "post", id: post.id } : null} onClose={() => setReporting(false)} />
     </article>
   );
 }

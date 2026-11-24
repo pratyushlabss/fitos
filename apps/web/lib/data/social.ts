@@ -118,7 +118,7 @@ export async function listComments(postId: string): Promise<PostComment[]> {
   const rows = unwrap(
     await supabase
       .from("comments")
-      .select("id, post_id, user_id, body, created_at, profiles(username, display_name, avatar_url)")
+      .select("id, post_id, user_id, body, created_at, parent_id, edited_at, profiles(username, display_name, avatar_url)")
       .eq("post_id", postId)
       .order("created_at")
       .limit(200),
@@ -126,9 +126,26 @@ export async function listComments(postId: string): Promise<PostComment[]> {
   return (rows ?? []) as unknown as PostComment[];
 }
 
-export async function addComment(postId: string, body: string): Promise<void> {
+// parentId makes it a reply; the database keeps replies one level deep and on the same post.
+export async function addComment(postId: string, body: string, parentId: string | null = null): Promise<void> {
   const userId = await currentUserId();
-  unwrap(await supabase.from("comments").insert({ post_id: postId, user_id: userId, body: body.trim() }));
+  unwrap(await supabase.from("comments").insert({ post_id: postId, user_id: userId, body: body.trim(), parent_id: parentId }));
+}
+
+export async function editComment(id: string, body: string): Promise<void> {
+  unwrap(await supabase.from("comments").update({ body: body.trim(), edited_at: new Date().toISOString() }).eq("id", id));
+}
+
+export type ReportReason = "spam" | "harassment" | "inappropriate" | "misinformation" | "other";
+
+// One report per user and item; reporting again is a no-op.
+export async function reportContent(targetType: "post" | "comment" | "user" | "message", targetId: string, reason: ReportReason, details: string | null): Promise<void> {
+  const userId = await currentUserId();
+  unwrap(
+    await supabase
+      .from("reports")
+      .upsert({ reporter_id: userId, target_type: targetType, target_id: targetId, reason, details: details?.trim().slice(0, 500) || null }, { onConflict: "reporter_id,target_type,target_id", ignoreDuplicates: true }),
+  );
 }
 
 export async function deleteComment(id: string): Promise<void> {

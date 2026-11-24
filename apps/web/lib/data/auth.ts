@@ -56,3 +56,13 @@ export async function signOut(): Promise<void> {
   const { error } = await supabase.auth.signOut();
   if (error) throw new Error(error.message);
 }
+
+// Permanently deletes the account, its data and its uploaded files (server function "account").
+export async function deleteMyAccount(): Promise<void> {
+  const { error } = await supabase.functions.invoke("account", { body: { action: "delete", confirm: "DELETE" } });
+  if (error) {
+    const body = await (error as { context?: Response }).context?.json?.().catch(() => null);
+    throw new Error(body?.message ?? "Couldn't delete the account. Try again.");
+  }
+  await supabase.auth.signOut().catch(() => undefined);
+}
