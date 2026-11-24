@@ -214,7 +214,7 @@ export default function ProfilePage() {
           <Link href="/profile/body" className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-800 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-700">
             <Ruler size={15} /> Body data
           </Link>
-          <Button variant="ghost" className="w-full gap-2" disabled={exporter.isPending} onClick={() => exporter.mutate()}>
+          <Button variant="secondary" className="w-full gap-2" disabled={exporter.isPending} onClick={() => exporter.mutate()}>
             <Download size={15} /> {exporter.isPending ? "Exporting…" : "Export"}
           </Button>
         </div>

@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 
-export type Ring = { label: string; value: number; color: "ring-1" | "ring-2" | "ring-3" };
+export type Ring = { label: string; value: number; color: "ring-1" | "ring-2" | "ring-3" | "ring-4" };
 
 // Apple Fitness-style concentric rings. Each ring: a dim track in its own colour, a gradient arc with round caps that
 // draws in on mount, and past 100% a second lap whose end cap carries a soft shadow so the overlap reads.

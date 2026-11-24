@@ -8,6 +8,7 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useProfile } from "@/components/auth/AuthProvider";
 import { HealthImport } from "@/components/recovery/HealthImport";
 import { ScreenHeader } from "@/components/shell/ScreenHeader";
+import { ActivityRings } from "@/components/ui/ActivityRings";
 import { Button } from "@/components/ui/Button";
 import { PullToRefresh } from "@/components/ui/PullToRefresh";
 import { SectionCard } from "@/components/ui/SectionCard";
@@ -105,30 +106,36 @@ export default function RecoveryPage() {
         <p className="rounded-2xl border border-dashed border-line px-4 py-3 text-xs leading-5 text-muted">
           Values here are what you enter (manual). Live heart rate, HRV and sleep stages from a watch need Apple Health in a native app, which isn&apos;t available on the web version of FitOS.
         </p>
-        <section className="rounded-3xl border border-emerald-300/20 bg-[linear-gradient(145deg,rgba(16,185,129,.18),rgba(15,23,42,.92))] p-5">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-xs uppercase tracking-[0.16em] text-emerald-200">Readiness estimate</p>
-              {result ? (
-                <p className="mt-3 text-5xl font-semibold tracking-tight text-white">{result.readiness_score ?? "–"}</p>
-              ) : (
-                <Skeleton className="mt-3 h-12 w-24" />
-              )}
-              <p className="mt-2 text-sm text-slate-300">
-                {score === null ? "Add a check-in to get a score" : score >= 70 ? "Good window for strength work" : "Reduce intensity and prioritise recovery"}
-              </p>
-            </div>
-            <HeartPulse className="text-emerald-300" size={28} />
-          </div>
-          <div className="mt-5 h-2 overflow-hidden rounded-full bg-slate-950/70">
-            <div className="h-full rounded-full bg-emerald-400 transition-all" style={{ width: `${result?.readiness_score ?? 0}%` }} />
-          </div>
+        <section className="rounded-card border border-line bg-surface-1 p-5" aria-label="Readiness estimate">
+          {(() => {
+            const value = result?.readiness_score ?? null;
+            const status = value === null ? null : value >= 70 ? { label: "Ready", color: "ring-2" as const, advice: "Good window for strength work." } : value >= 40 ? { label: "Moderate", color: "ring-4" as const, advice: "Train, but keep the hardest sets in reserve." } : { label: "Recover", color: "ring-1" as const, advice: "Reduce intensity and prioritise sleep and food." };
+            return (
+              <div className="flex items-center gap-5">
+                <div className="relative">
+                  <ActivityRings size={112} stroke={12} rings={[{ label: "Readiness", value: (value ?? 0) / 100, color: status?.color ?? "ring-3" }]} />
+                  <span className="num absolute inset-0 flex items-center justify-center text-[30px] font-semibold text-max">{value ?? "–"}</span>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="eyebrow">Readiness estimate</p>
+                  {result ? (
+                    <p className="mt-1 text-xl font-semibold" style={status ? { color: `rgb(var(--${status.color}-a))` } : undefined}>
+                      {status?.label ?? "No check-in yet"}
+                    </p>
+                  ) : (
+                    <Skeleton className="mt-2 h-6 w-24" />
+                  )}
+                  <p className="mt-1 text-sm leading-5 text-muted">{status?.advice ?? "Add today's check-in to get a score."}</p>
+                </div>
+              </div>
+            );
+          })()}
         </section>
 
         {checkIn.isError ? <ErrorState message={checkIn.error.message} onRetry={() => void checkIn.refetch()} /> : null}
 
         <div className="grid grid-cols-2 gap-3">
-          <StatCard label="Recovery" value={score === null ? "–" : String(score)} hint={checkIn.data ? "checked in" : "not saved yet"} accent />
+          <StatCard label="Check-in" value={checkIn.data ? "Saved" : "–"} hint={checkIn.data ? "today" : "not saved yet"} accent />
           <StatCard label="Confidence" value={result ? `${Math.round(result.confidence * 100)}%` : "–"} hint={result ? `${result.data_completeness}% data` : ""} />
           <StatCard label="Stress" value={`${form.stress}`} hint="lower is better" />
           <StatCard label="Soreness" value={`${form.soreness}`} hint="lower is better" />

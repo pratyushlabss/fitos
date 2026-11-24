@@ -59,6 +59,8 @@
   --ring-2-b: 196 255 80;
   --ring-3-a: 0 208 255;
   --ring-3-b: 110 236 255;
+  --ring-4-a: 255 159 10;
+  --ring-4-b: 255 204 0;
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
@@ -183,7 +185,7 @@ textarea,
   /* Liquid glass (tab bar, sheets, sticky headers): translucent tint, strong blur with extra saturation, a bright
      hairline edge and a soft drop shadow. Kept off cards so scrolling stays cheap. */
   .glass {
-    background: rgb(var(--bg) / 0.72);
+    background: rgb(var(--bg) / 0.84);
     -webkit-backdrop-filter: blur(24px) saturate(180%);
     backdrop-filter: blur(24px) saturate(180%);
     border: 1px solid rgb(var(--max) / 0.12);
@@ -238,6 +240,13 @@ body {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+}
+
+/* An empty state inside a card is just centred text: no second dashed box inside the card's box. */
+[data-card] [data-empty] {
+  border: 0;
+  background-image: none;
+  padding: 1.25rem 0.5rem 0.5rem;
 }
 
 .ring-fill {

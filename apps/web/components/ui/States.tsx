@@ -22,7 +22,7 @@ export function SkeletonList({ rows = 3, height = "h-16" }: { rows?: number; hei
 
 export function EmptyState({ icon, title, body, action }: { icon?: ReactNode; title: string; body?: string; action?: ReactNode }) {
   return (
-    <div className="texture-dots flex flex-col items-center rounded-card border border-dashed border-line px-5 py-8 text-center">
+    <div data-empty className="texture-dots flex flex-col items-center rounded-card border border-dashed border-line px-5 py-8 text-center">
       {icon ? <div className="mb-3 text-fg/70 [&_svg]:stroke-[1.5]">{icon}</div> : null}
       <p className="text-sm font-semibold tracking-tight text-fg">{title}</p>
       {body ? <p className="mt-1 max-w-[30ch] text-sm leading-5 text-muted">{body}</p> : null}

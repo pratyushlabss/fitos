@@ -182,10 +182,10 @@ export default function WorkoutPage() {
           </QueryView>
         </SectionCard>
 
-        <SectionCard title="Workout session controls">
+        <SectionCard title="Start a workout">
           <div className="grid grid-cols-2 gap-2">
             <Button className="w-full gap-2" disabled={hasActive || start.isPending || suggestions.length === 0} onClick={startFromSuggestions}>
-              <Play size={15} /> Start session
+              <Play size={15} /> Suggested
             </Button>
             <Button
               variant="secondary"
@@ -193,7 +193,7 @@ export default function WorkoutPage() {
               disabled={hasActive || start.isPending}
               onClick={() => start.mutate({ title: defaultWorkoutTitle(), plan: null })}
             >
-              <Plus size={15} /> Empty workout
+              <Plus size={15} /> Blank
             </Button>
           </div>
           {hasActive ? <p className="mt-3 text-xs text-slate-500">Finish or discard the session in progress before starting another.</p> : null}
