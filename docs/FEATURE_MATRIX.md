@@ -86,3 +86,32 @@ Status key:
 7. **Privacy**: account deletion, bulk GPS delete, hiding a shared route's start and end.
 8. **Push notifications**: Web Push for the installed app.
 9. **Map tiles**: once a provider is chosen.
+
+## Progress, 2026-11-25
+
+Built, deployed to https://fitos-3ka.pages.dev and checked by the 14-step live iPhone smoke test (all passing):
+
+| Area | Now | How it was checked |
+|---|---|---|
+| Food search gate | Coverage uses every food word ("unicorn roti" → CLARIFY); 3-letter typos; exact-match and full-name tiebreaks (migration 021) | Spot checks; full eval not re-run (on request) |
+| Daily FitOS score | Nutrition, training, hydration, recovery; missing data re-weighted; saved to `daily_scores`; yesterday and 7-day average | Unit tests + live smoke |
+| Activity rings | Exercise minutes, protein, active days this week | Live smoke |
+| Water | `water_logs`, +250/+500, undo, personal target | Live smoke |
+| Goals | Water, exercise minutes, active days, goal weight, max heart rate (measured or estimated) | Typecheck; manual |
+| Heart-rate zones | 5 zones from measured max or Tanaka estimate, labelled | Unit tests |
+| Honest states | Recovery screen says watch data needs a native app; manual values labelled | Live smoke |
+| Workouts | Set types (warm-up, drop, failure), RIR, next-set hint from the existing progression engine (now RIR- and failure-aware), per-muscle weekly volume | Unit tests + live smoke |
+| Coach workouts | PRs recorded with the logger's formula | Live server test (baseline, then 3 new PRs) |
+| Comments | One level of replies (same post, enforced), edit with marker | Live server test |
+| Reports | `reports` table, report posts and comments; users can't change status | Live server test |
+| Account deletion | `account` function: confirm DELETE, removes files, deletes auth user, data cascades | Live end-to-end test with a throwaway account |
+| GPS privacy | Remove all route maps (keeps distance and time) | Typecheck; manual |
+| Health import | Apple Health export.zip / CSV → `health_daily` per day with source; best single source per metric, no double counting (migration 023: unknown is null, not zero) | Unit tests + live smoke with a fixture export |
+
+Still open:
+
+- **Push notifications**: needs a VAPID key pair and a cron secret set in Supabase (the owner sets these). Code not written yet.
+- **embed-worker cron**: the cron call returns 401 every 5 minutes (the vault key doesn't match the function's key), so foods created in the app don't get embeddings automatically. The fix needs the same cron secret.
+- **Map tiles**: needs a tile provider choice.
+- **Coach AI path** for workouts, weight and runs: the save path is verified; the AI drafting is untested while Groq's daily limit is used up.
+- **Food search eval**: not re-run after the gate fixes.
