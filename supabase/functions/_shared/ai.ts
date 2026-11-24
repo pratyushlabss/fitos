@@ -163,15 +163,30 @@ function reasoningParams(model: string, thinking: boolean): Record<string, unkno
   return {};
 }
 
+// A 429 with a short Retry-After (per-minute token limit) is waited out once; a long one (daily quota) is not.
+const MAX_RETRY_WAIT_S = 20;
+async function postWithRetry(payload: string): Promise<Response> {
+  const send = () =>
+    fetch(ENDPOINT, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${API_KEY}`, "Content-Type": "application/json", "User-Agent": "FitOS/1.0" },
+      body: payload,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  const first = await send();
+  if (first.status !== 429) return first;
+  const wait = Number(first.headers.get("retry-after") ?? "");
+  if (!(wait > 0 && wait <= MAX_RETRY_WAIT_S)) return first;
+  await first.body?.cancel();
+  console.warn(`groq 429: retrying after ${wait}s`);
+  await new Promise((resolve) => setTimeout(resolve, wait * 1000 + 250));
+  return send();
+}
+
 async function groq(model: string, body: Record<string, unknown>): Promise<GroqResponse & { usage_parsed: Usage }> {
   let response: Response;
   try {
-    response = await fetch(ENDPOINT, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${API_KEY}`, "Content-Type": "application/json", "User-Agent": "FitOS/1.0" },
-      body: JSON.stringify({ model, ...body }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    response = await postWithRetry(JSON.stringify({ model, ...body }));
   } catch (error) {
     console.error("groq request failed", error instanceof Error ? `${error.name}: ${error.message}` : error);
     throw new AiError("limit", BUSY_MESSAGE);
@@ -179,7 +194,7 @@ async function groq(model: string, body: Record<string, unknown>): Promise<GroqR
   const text = await response.text();
   if (!response.ok) {
     console.error(`groq ${response.status}`, text.slice(0, 500));
-    // Rate limits, quota, overload, gateway timeouts: tell the user, never retry in a loop.
+    // Rate limits, quota, overload, gateway timeouts: tell the user (one short Retry-After wait happens above).
     if ([402, 403, 429, 498, 500, 502, 503, 504].includes(response.status)) throw new AiError("limit", BUSY_MESSAGE);
     throw new AiError("provider", `AI service error (${response.status}).`);
   }
@@ -298,10 +313,8 @@ export async function chatStream(system: string, messages: ChatMessage[], tools:
   const id = await guard.reserve(model);
   let response: Response;
   try {
-    response = await fetch(ENDPOINT, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${API_KEY}`, "Content-Type": "application/json", "User-Agent": "FitOS/1.0" },
-      body: JSON.stringify({
+    response = await postWithRetry(
+      JSON.stringify({
         model,
         messages: out,
         tools: tools.map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.parameters } })),
@@ -312,8 +325,7 @@ export async function chatStream(system: string, messages: ChatMessage[], tools:
         stream_options: { include_usage: true },
         ...reasoningParams(model, true),
       }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    );
   } catch (error) {
     await guard.release(id);
     console.error("groq stream failed", error instanceof Error ? error.message : error);

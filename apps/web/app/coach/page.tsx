@@ -4,7 +4,7 @@ import type { CoachMessage, FoodDraft } from "@fitos/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, Send, Sparkles } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { DraftReview } from "@/components/nutrition/DraftReview";
 import { Button } from "@/components/ui/Button";
@@ -18,7 +18,7 @@ import { macrosFor, sumMacros } from "@/lib/logic/nutrition";
 
 const QUICK_PROMPTS = ["What's left today?", "Log my breakfast", "I did 3x10 bench at 60 kg", "I ran 5 km in 28 min", "I weigh 77.5 kg today", "How was my week?"];
 
-type Local = CoachMessage & { drafts?: FoodDraft[]; cards?: CoachCard[]; chips?: string[]; pending?: boolean };
+type Local = CoachMessage & { drafts?: FoodDraft[]; cards?: CoachCard[]; chips?: string[]; pending?: boolean; failed?: string };
 
 export default function CoachPage() {
   const toast = useToast();
@@ -73,16 +73,41 @@ export default function CoachPage() {
       void queryClient.invalidateQueries({ queryKey: ["nutrition-history"] });
     },
     onError: (error, text) => {
-      // Drop the unsent bubble; the text goes back into the input to retry.
-      setLocal((current) => current.filter((m) => !m.pending).filter((m, i, list) => !(i === list.length - 1 && m.role === "user" && m.content === text)));
-      setInput(text);
-      toast(error.message, "error");
+      // Keep the question; the coach bubble says what went wrong and offers Retry.
+      const busy = /busy|limit|429/i.test(error.message);
+      const paused = /paused for today/i.test(error.message);
+      setLocal((current) =>
+        current.map((m) =>
+          m.pending
+            ? {
+                ...m,
+                pending: false,
+                failed: text,
+                content: paused
+                  ? "You've used today's coach messages. They reset tomorrow; until then you can log food with search, barcode or manual entry."
+                  : busy
+                    ? "I'm getting a lot of requests right now (the free AI limit resets every minute). Tap Retry in a moment."
+                    : `I couldn't answer that: ${error.message}`,
+              }
+            : m,
+        ),
+      );
     },
   });
 
   function submit(text: string) {
     const value = text.trim();
     if (value && !send.isPending) send.mutate(value);
+  }
+
+  // Retry a failed turn: drop the failed pair and send the same text again.
+  function retry(text: string) {
+    if (send.isPending) return;
+    setLocal((current) => {
+      const at = current.findIndex((m) => m.failed === text);
+      return at > 0 ? current.filter((_, i) => i !== at && i !== at - 1) : current;
+    });
+    send.mutate(text);
   }
 
   return (
@@ -126,8 +151,13 @@ export default function CoachPage() {
                       ))}
                     </span>
                   ) : (
-                    <p className="selectable whitespace-pre-wrap text-sm leading-6">{message.content}</p>
+                    <p className="selectable whitespace-pre-wrap text-sm leading-6">{richText(message.content)}</p>
                   )}
+                  {message.failed ? (
+                    <button className="press mt-2 inline-flex h-9 items-center rounded-full bg-max px-4 text-xs font-semibold text-bg" disabled={send.isPending} onClick={() => retry(message.failed!)}>
+                      Retry
+                    </button>
+                  ) : null}
                   {(message.cards ?? []).map((card, i) => (
                     <CoachCardView key={i} card={card} onLogged={(text) => {
                       toast(text, "success");
@@ -398,4 +428,9 @@ function FoodCardView({ card, onLogged }: { card: Exclude<CoachCard, CoachAction
       ))}
     </div>
   );
+}
+
+// Coach replies are plain text, but older ones (and the odd slip) contain **bold**: show it as bold, never as asterisks.
+function richText(text: string): ReactNode[] {
+  return text.split(/(\*\*[^*]+\*\*)/g).map((part, i) => (part.startsWith("**") && part.endsWith("**") && part.length > 4 ? <strong key={i}>{part.slice(2, -2)}</strong> : part.replace(/\*\*/g, "")));
 }

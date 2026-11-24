@@ -53,6 +53,35 @@ export const TOOLS: ToolDef[] = [
   { name: "save_memory", description: "Store a lasting preference the user stated about themselves.", parameters: obj({ note: { type: "string" } }, ["note"]) },
 ];
 
+// Tool definitions are ~2,100 of the ~2,300 tokens in every model call. Sending only the groups a message needs
+// keeps each call small, so a conversation stays inside the provider's tokens-per-minute limit.
+const TOOL_GROUPS: Array<{ tools: string[]; match: RegExp | null }> = [
+  { tools: ["get_day_summary", "get_targets", "lookup_food", "save_memory", "confirm_log", "confirm_action"], match: null },
+  { tools: ["draft_workout", "get_workouts"], match: /\b(workout|bench|squat|deadlift|press|curl|row|pull ?ups?|push ?ups?|lunges?|sets?|reps?|\d+\s*x\s*\d+|lift(ed|ing)?|gym|train(ed|ing)?|pr|exercise|muscle)\b/i },
+  { tools: ["draft_activity"], match: /\b(ran|run|running|jog(ged)?|walk(ed)?|ride|rode|cycl(ed|ing)|bike|hike|hiked|km|kms|mile|miles|steps|cardio)\b/i },
+  { tools: ["draft_weight", "get_weight_trend"], match: /\b(weigh(ed|t|ing)?|scale|body ?fat|lost|gain(ed)?)\b/i },
+  { tools: ["plan_day", "plan_week", "weekly_review", "get_history"], match: /\b(plan|week|weekly|tomorrow|review|yesterday|history|progress|trend|month|last \w+day|since)\b/i },
+  {
+    tools: ["search_foods", "draft_log", "explain_food", "food_breakdown", "tweak_dish", "suggest_swaps", "suggest_meals", "nutrient_gaps"],
+    match: /\b(ate|eat|eating|had|food|meal|breakfast|lunch|dinner|snack|protein|calorie|kcal|carb|carbs|fat|fibre|fiber|sugar|sodium|iron|calcium|vitamin|cook|recipe|dish|swap|healthier|lighter|log|what is|katori|roti|dal|rice|paneer|egg|chicken)\b/i,
+  },
+];
+
+export function toolsFor(texts: string[]): ToolDef[] {
+  const joined = texts.join(" \n ");
+  const names = new Set(TOOL_GROUPS[0].tools);
+  let matched = false;
+  for (const group of TOOL_GROUPS.slice(1)) {
+    if (group.match && group.match.test(joined)) {
+      group.tools.forEach((t) => names.add(t));
+      matched = true;
+    }
+  }
+  // Nothing specific: food is the coach's main job.
+  if (!matched) TOOL_GROUPS[TOOL_GROUPS.length - 1].tools.forEach((t) => names.add(t));
+  return TOOLS.filter((t) => names.has(t.name));
+}
+
 export const TOOL_LABELS: Record<string, string> = {
   draft_workout: "drafted your workout",
   draft_weight: "drafted your weigh-in",
@@ -547,6 +576,8 @@ export async function coachReply(ctx: Ctx, message: string, onEvent?: (event: Co
   const system = `${COACH_PROMPT}\n\n${TOOL_RULES}\n\nContext:\n${await contextBlock(ctx, text, today)}`;
 
   const messages: ChatMessage[] = [...past, { role: "user", content: text }];
+  const lastUser = [...past].reverse().find((m) => m.role === "user")?.content ?? "";
+  const tools = toolsFor([text, lastUser]);
   const drafts: Draft[] = [];
   const cards: Card[] = [];
   const toolsUsed: string[] = [];
@@ -554,9 +585,16 @@ export async function coachReply(ctx: Ctx, message: string, onEvent?: (event: Co
   const estimates = new Set<string>();
   let logged = 0;
 
+  let nudged = false;
   const runLoop = async (rounds: number): Promise<string> => {
     for (let round = 0; round < rounds; round += 1) {
-      const result = onEvent ? await chatStream(system, messages, TOOLS, ctx.guard, (delta) => onEvent({ type: "delta", text: delta })) : await chat(system, messages, TOOLS, ctx.guard);
+      const result = onEvent ? await chatStream(system, messages, tools, ctx.guard, (delta) => onEvent({ type: "delta", text: delta })) : await chat(system, messages, tools, ctx.guard);
+      // The model sometimes returns nothing at all (no text, no tool call): ask once more before giving up.
+      if (!result.toolCalls.length && !result.text && !nudged) {
+        nudged = true;
+        messages.push({ role: "user", content: "Answer my last message now. Use a tool if it needs one." });
+        continue;
+      }
       if (!result.toolCalls.length) return result.text;
       messages.push({ role: "assistant", content: result.text, toolCalls: result.toolCalls, raw: result.raw });
       for (const call of result.toolCalls) {
