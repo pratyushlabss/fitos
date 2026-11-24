@@ -1,5 +1,5 @@
-import { chat, chatStream, type ChatMessage, type ToolDef } from "./ai.ts";
-import { type ActionCard, confirmAction, draftActivity, draftWeight, draftWorkout } from "./coach_actions.ts";
+import { AiError, chat, chatStream, type ChatMessage, type ToolDef } from "./ai.ts";
+import { type ActionCard, type ActionKind, confirmAction, draftActivity, draftWeight, draftWorkout, linesFor } from "./coach_actions.ts";
 import { COACH_PROMPT, TOOL_RULES } from "./coach_prompt.ts";
 import { collectFacts, stripNumbers, tagEstimates, untracedNumbers } from "./grounding.ts";
 import { embed, toVector } from "./embed.ts";
@@ -496,6 +496,28 @@ async function runTool(ctx: Ctx, name: string, args: Record<string, unknown>, to
 
 // ---------- compact context (well under ~1,500 tokens) ----------
 
+// Unsaved drafts from the last 2 hours, newest first. Past messages only carry text, so the coach needs these ids
+// to act on "yes" / "log it".
+type Pending = { tool: "confirm_action" | "confirm_log"; id: string; at: string; text: string };
+async function pendingDrafts(ctx: Ctx): Promise<Pending[]> {
+  const uid = ctx.userId!;
+  const since2h = new Date(Date.now() - 2 * 3_600_000).toISOString();
+  const [actions, meals] = await Promise.all([
+    ctx.user.from("coach_actions").select("id, kind, payload, created_at").eq("user_id", uid).eq("status", "pending").gte("created_at", since2h).order("created_at", { ascending: false }).limit(3),
+    ctx.user.from("food_analyses").select("id, draft, created_at").eq("user_id", uid).eq("status", "pending").gte("created_at", since2h).order("created_at", { ascending: false }).limit(3),
+  ]);
+  return [
+    ...((actions.data ?? []) as Array<{ id: string; kind: ActionKind; payload: unknown; created_at: string }>).map((a) => ({ tool: "confirm_action" as const, id: a.id, at: a.created_at, text: `${a.kind}: ${linesFor(a.kind, a.payload).join("; ")}` })),
+    ...((meals.data ?? []) as Array<{ id: string; draft: Draft | null; created_at: string }>)
+      .filter((m) => m.draft?.items?.length)
+      .map((m) => ({ tool: "confirm_log" as const, id: m.id, at: m.created_at, text: `meal: ${m.draft!.items.map((i) => `${i.name} ${Math.round(i.grams)}g`).join(", ")}` })),
+  ].sort((a, b) => b.at.localeCompare(a.at));
+}
+
+// "yes" / "log it" with an unsaved draft: save the newest one directly. No model call, so it's instant and can't
+// hit a rate limit.
+const CONFIRM = /^\s*(yes|yep|yeah|yup|y|ok|okay|sure|save|save it|log|log it|add|add it|done|confirm|do it|please do|go ahead)[\s.!]*$/i;
+
 async function contextBlock(ctx: Ctx, message: string, today: string): Promise<string> {
   const uid = ctx.userId!;
   const vector = await embed(message);
@@ -559,6 +581,8 @@ async function contextBlock(ctx: Ctx, message: string, today: string): Promise<s
   const gapInfo = await nutrientGaps(ctx, 7, p.protein_target_g, p.sex).catch(() => null);
   if (gapInfo && "gaps" in gapInfo && gapInfo.gaps?.length) lines.push(`Nutrient gaps (7 days): ${gapInfo.gaps.map((g) => `${g.nutrient} avg ${g.average} vs ${"target" in g ? `${g.target}` : `<${(g as { limit: number }).limit}`}`).join("; ")}.`);
   if (foods.length) lines.push(`Foods matching the message: ${foods.map((f) => `${f.name} ${Math.round(num(f.kcal))}kcal/100g`).join(", ")}.`);
+  const pending = await pendingDrafts(ctx);
+  if (pending.length) lines.push(`Unsaved drafts, newest first (tool and draft_id): ${pending.map((d) => `${d.tool} ${d.id} (${d.text})`).join("; ")}.`);
   return lines.join("\n");
 }
 
@@ -571,8 +595,27 @@ export async function coachReply(ctx: Ctx, message: string, onEvent?: (event: Co
   const uid = ctx.userId!;
   const text = message.trim().slice(0, 1000);
   const today = localDate(ctx.timezone);
+  if (CONFIRM.test(text)) {
+    const [latest] = await pendingDrafts(ctx);
+    if (latest) {
+      const output = await runTool(ctx, latest.tool, { draft_id: latest.id }, today);
+      const result = output.result as { saved?: number | boolean; error?: string; new_prs?: number };
+      const ok = Boolean(result.saved) && !result.error;
+      const reply = ok ? `Saved: ${latest.text.replace(/^(\w+): /, "$1, ")}.${result.new_prs ? ` ${result.new_prs} new PR${result.new_prs > 1 ? "s" : ""}!` : ""}` : `I couldn't save that: ${result.error ?? "try the button on the card"}.`;
+      await ctx.user.from("coach_messages").insert([
+        { user_id: uid, role: "user", content: text },
+        { user_id: uid, role: "assistant", content: reply, tool_calls: [latest.tool] },
+      ]);
+      return { reply, drafts: [], cards: [], tools_used: [latest.tool], logged: ok ? 1 : 0, facts: [] };
+    }
+  }
   const { data: history } = await ctx.user.from("coach_messages").select("role, content").eq("user_id", uid).in("role", ["user", "assistant"]).order("created_at", { ascending: false }).limit(6);
-  const past: ChatMessage[] = ((history ?? []) as Array<{ role: "user" | "assistant"; content: string }>).reverse().map((m) => ({ role: m.role, content: m.content }) as ChatMessage);
+  // Only finished exchanges: a user message whose turn failed (no reply saved) would otherwise look unanswered and
+  // the model would act on it again, re-drafting things that were already saved.
+  const ordered = ((history ?? []) as Array<{ role: "user" | "assistant"; content: string }>).reverse();
+  const past: ChatMessage[] = ordered
+    .filter((m, i) => (m.role === "user" ? ordered[i + 1]?.role === "assistant" : ordered[i - 1]?.role === "user"))
+    .map((m) => ({ role: m.role, content: m.content }) as ChatMessage);
   const system = `${COACH_PROMPT}\n\n${TOOL_RULES}\n\nContext:\n${await contextBlock(ctx, text, today)}`;
 
   const messages: ChatMessage[] = [...past, { role: "user", content: text }];
@@ -617,7 +660,14 @@ export async function coachReply(ctx: Ctx, message: string, onEvent?: (event: Co
     return "";
   };
 
-  let reply = await runLoop(5);
+  let reply: string;
+  try {
+    reply = await runLoop(5);
+  } catch (error) {
+    // A rate limit after something was already drafted or saved: say what happened instead of "AI busy".
+    if (!(error instanceof AiError) || (!logged && !drafts.length && !cards.length)) throw error;
+    reply = logged ? "Saved to your log." : "Here's the draft. Use the button on the card to save it.";
+  }
   // Grounding: numbers next to nutrition units must come from this turn's tool results.
   let untraced = untracedNumbers(reply, facts, text);
   if (untraced.length) {
@@ -633,6 +683,21 @@ export async function coachReply(ctx: Ctx, message: string, onEvent?: (event: Co
       console.warn("coach grounding: stripped", untraced);
       reply = stripNumbers(reply, untraced);
     }
+  }
+  // A turn that only drafted things: the reply is written from the drafts themselves, so it can't say "logged" for
+  // something unsaved or wander off topic. Questions and advice keep the model's wording.
+  const drafted = toolsUsed.some((t) => t.startsWith("draft_")) && !logged;
+  if (drafted && (drafts.some((d) => d.items.length) || cards.some((c) => c.kind === "action"))) {
+    const parts: string[] = [];
+    for (const c of cards) if (c.kind === "action") parts.push(`${c.title}: ${c.action.lines.join(" · ")}`);
+    for (const d of drafts) {
+      if (!d.items.length) continue;
+      const t = sum(d.items.map(macrosFor));
+      parts.push(`${d.items.map((i) => i.name).join(", ")} (${Math.round(t.kcal)} kcal, ${Math.round(t.protein_g * 10) / 10} g protein)`);
+    }
+    const buttons = [cards.some((c) => c.kind === "action") ? "Save" : null, drafts.some((d) => d.items.length) ? "Log it" : null].filter(Boolean).join(" or ");
+    const question = drafts.find((d) => d.question)?.question ?? null;
+    reply = `Drafted ${parts.join("; ")}. Tap ${buttons}, or reply "yes".${question ? `\n${question}` : ""}`;
   }
   reply = tagEstimates(reply, estimates);
   if (!reply) reply = drafts.length ? "Here's the draft. Log this?" : "Sorry, I couldn't finish that. Try asking again.";

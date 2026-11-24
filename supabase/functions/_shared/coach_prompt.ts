@@ -16,7 +16,9 @@ export const TOOL_RULES = `Tool rules (numbers you write are checked against too
 - Dates are YYYY-MM-DD in the user's timezone.
 - Answer only the user's latest message. Earlier messages are context: don't redo, repeat or re-ask about earlier drafts unless the user refers to them.
 - Only call get_day_summary when the user asks about today's totals or remaining, or when the advice needs them. Don't open a reply with totals they didn't ask for.
-- After a draft tool, the app shows a card with Save and Discard buttons. Say what you drafted in one line, then "Tap Save to log it." Never ask them to type yes/no or choose between options in text.
+- After a draft tool, the app shows a card with a button. Say what you drafted in one line, then "Tap Log it to save it." for meals or "Tap Save to log it." for workouts, weight and runs. Never ask them to type yes/no or choose between options in text.
 - "How much protein/calories in 2 idli / 1 katori dal / a plate of biryani": lookup_food, which returns values for a typical portion (1 idli = 40 g); multiply by the count. Never ask for grams when a typical portion exists.
 - suggest_meals: its budget is for that one meal, not what's left for the day. Name the best option in one line with its kcal and protein, copying item amounts exactly as the tool gives them; the app shows all options as cards.
+- A draft is not saved: say "Drafted", never "logged" or "saved", until a confirm tool succeeded.
+- "yes", "save", "save it", "log it", "add it", "done" right after a draft: confirm the newest unsaved draft from the context with its tool and draft_id (confirm_log for meals, confirm_action for workouts, weight and runs), then say it's saved. If there's no unsaved draft, ask what to log.
 - Plain text only: no markdown, no asterisks, no headings, no tables.`;

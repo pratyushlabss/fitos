@@ -166,20 +166,9 @@ export default function CoachPage() {
                   ))}
                   {(message.drafts ?? [])
                     .filter((draft) => draft.items.length)
-                    .map((draft) => {
-                      const totals = sumMacros(draft.items.map(macrosFor));
-                      return (
-                        <div key={draft.analysis_id ?? draft.input_text} className="mt-2 rounded-xl border border-emerald-300/20 bg-slate-950/60 p-2 text-xs text-slate-300">
-                          <p className="font-medium text-white">{draft.items.map((i) => i.name).join(", ")}</p>
-                          <p>
-                            {Math.round(totals.kcal)} kcal · {totals.protein_g} g protein{draft.meal_type ? ` · ${draft.meal_type}` : ""}
-                          </p>
-                          <Button variant="secondary" className="mt-2 w-full px-2 py-1.5 text-xs" onClick={() => setReviewing(draft)}>
-                            Review and edit
-                          </Button>
-                        </div>
-                      );
-                    })}
+                    .map((draft) => (
+                      <MealDraftCard key={draft.analysis_id ?? draft.input_text} draft={draft} onReview={() => setReviewing(draft)} onLogged={() => invalidateLogs()} />
+                    ))}
                 </div>
               </div>
             );
@@ -433,4 +422,50 @@ function FoodCardView({ card, onLogged }: { card: Exclude<CoachCard, CoachAction
 // Coach replies are plain text, but older ones (and the odd slip) contain **bold**: show it as bold, never as asterisks.
 function richText(text: string): ReactNode[] {
   return text.split(/(\*\*[^*]+\*\*)/g).map((part, i) => (part.startsWith("**") && part.endsWith("**") && part.length > 4 ? <strong key={i}>{part.slice(2, -2)}</strong> : part.replace(/\*\*/g, "")));
+}
+
+// A meal the coach drafted: log it exactly as shown in one tap, or open the full review to change portions.
+function MealDraftCard({ draft, onReview, onLogged }: { draft: FoodDraft; onReview: () => void; onLogged: () => void }) {
+  const toast = useToast();
+  const [state, setState] = useState<"pending" | "saving" | "saved">("pending");
+  const totals = sumMacros(draft.items.map(macrosFor));
+  const meal = draft.meal_type ?? defaultMealType();
+  async function log() {
+    setState("saving");
+    try {
+      await confirmDraft({ analysis_id: draft.analysis_id, meal_type: meal, date: draft.date ?? localDayKey(), source: "chat", items: draft.items });
+      setState("saved");
+      toast(`Logged to ${meal}`, "success");
+      onLogged();
+    } catch (error) {
+      setState("pending");
+      toast(error instanceof Error ? error.message : "Couldn't log that.", "error");
+    }
+  }
+  return (
+    <div className="mt-2 rounded-xl border border-line bg-bg/60 p-3 text-xs">
+      <div className="flex items-center justify-between gap-2">
+        <p className="eyebrow">Meal · {meal}</p>
+        {state === "saved" ? (
+          <span className="inline-flex items-center gap-1 text-[11px] text-fg">
+            <Check size={13} /> Logged
+          </span>
+        ) : null}
+      </div>
+      <p className="mt-1 text-sm font-medium text-fg">{draft.items.map((i) => i.name).join(", ")}</p>
+      <p className="num mt-0.5 text-[11px] text-muted">
+        {Math.round(totals.kcal)} kcal · {totals.protein_g} g protein · {Math.round(draft.items.reduce((t, i) => t + i.grams, 0))} g
+      </p>
+      {state !== "saved" ? (
+        <div className="mt-2.5 grid grid-cols-2 gap-2">
+          <Button variant="secondary" className="px-2 py-1.5 text-xs" disabled={state === "saving"} onClick={onReview}>
+            Review and edit
+          </Button>
+          <Button className="px-2 py-1.5 text-xs" disabled={state === "saving"} onClick={() => void log()}>
+            {state === "saving" ? "Logging…" : "Log it"}
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
 }
