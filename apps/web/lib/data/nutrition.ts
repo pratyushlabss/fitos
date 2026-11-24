@@ -454,7 +454,7 @@ export async function addToPlan(title: string, meal: MealType, items: DraftItem[
   const userId = await currentUserId();
   unwrap(await supabase.from("meal_plans").insert({ user_id: userId, kind: "custom", title, days: [{ date: localDayKey(), plan: { meals: [{ meal, items }] } }] }));
 }
-export async function confirmCoachAction(id: string): Promise<{ saved: boolean; kind?: string; error?: string }> {
+export async function confirmCoachAction(id: string): Promise<{ saved: boolean; kind?: string; new_prs?: number; error?: string }> {
   return nutritionAi({ action: "confirm_action", id });
 }
 

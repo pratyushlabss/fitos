@@ -1,0 +1,1 @@
+{ "imports": { "@fitos/types": "../../packages/types/src/index.ts" } }

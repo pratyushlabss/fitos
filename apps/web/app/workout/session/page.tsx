@@ -1,8 +1,8 @@
 "use client";
 
-import type { Visibility, Workout, WorkoutSet } from "@fitos/types";
+import type { UnitSystem, Visibility, Workout, WorkoutSet } from "@fitos/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, LineChart, MoreHorizontal, Plus, Repeat, Timer, Trash2, X } from "lucide-react";
+import { Check, LineChart, MoreHorizontal, Plus, Repeat, Timer, Trash2, TrendingUp, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
@@ -14,6 +14,8 @@ import { Sheet } from "@/components/ui/Sheet";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { ExercisePicker } from "@/components/workout/ExercisePicker";
+import { localDayKey } from "@/lib/data/base";
+import { listRecoveryDays } from "@/lib/data/recovery";
 import { createPost } from "@/lib/data/social";
 import {
   addExercise,
@@ -25,9 +27,11 @@ import {
   removeExercise,
   replaceExercise,
   updateSet,
+  exerciseHistory,
 } from "@/lib/data/workouts";
 import { formatClock } from "@/lib/logic/format";
-import { fromDisplayWeight, toDisplayWeight, weightUnit } from "@/lib/logic/units";
+import { recommendForSets } from "@/lib/logic/progression";
+import { formatWeight, fromDisplayWeight, toDisplayWeight, weightUnit } from "@/lib/logic/units";
 import { completedSetCount, workoutVolume } from "@/lib/logic/workout";
 import { formatVolume } from "@/lib/logic/units";
 
@@ -151,6 +155,16 @@ function Session() {
               </button>
             </div>
 
+            <OverloadHint
+              exerciseName={exercise.exercise_name}
+              workoutId={workout.id}
+              units={units}
+              onUse={(weight_kg, reps) => {
+                const open = exercise.sets.find((s) => !s.completed && !s.is_warmup);
+                if (open) saveSet.mutate({ setId: open.id, patch: { weight_kg, reps } });
+                else mutate.mutate(() => addSet(exercise.id, { set_index: (exercise.sets.at(-1)?.set_index ?? -1) + 1, reps, weight_kg, rpe: null, is_warmup: false, completed: false }));
+              }}
+            />
             <div className="grid grid-cols-[28px_1fr_1fr_64px_44px] items-center gap-2 px-1 text-[11px] uppercase tracking-[0.12em] text-slate-500">
               <span>Set</span>
               <span>{weightUnit(units)}</span>
@@ -276,15 +290,41 @@ function Session() {
       <Sheet open={setOptions !== null} onClose={() => setSetOptions(null)} title="Set options">
         {setOptions ? (
           <div className="space-y-2 pb-2">
-            <button
-              className="flex w-full items-center gap-3 rounded-xl border border-white/10 bg-slate-950/60 p-3 text-left text-sm text-white"
-              onClick={() => {
-                saveSet.mutate({ setId: setOptions.id, patch: { is_warmup: !setOptions.is_warmup } });
-                setSetOptions(null);
-              }}
-            >
-              <Timer size={16} className="text-amber-300" /> {setOptions.is_warmup ? "Make it a working set" : "Mark as warm-up"}
-            </button>
+            <p className="eyebrow">Set type</p>
+            <div className="grid grid-cols-2 gap-2">
+              {SET_TYPES.map((type) => {
+                const current = (setOptions.set_type ?? (setOptions.is_warmup ? "warmup" : "normal")) === type.value;
+                return (
+                  <button
+                    key={type.value}
+                    className={`press rounded-xl border p-3 text-left text-sm ${current ? "border-fg bg-surface-2 font-semibold text-fg" : "border-line text-fg"}`}
+                    aria-pressed={current}
+                    onClick={() => {
+                      saveSet.mutate({ setId: setOptions.id, patch: { set_type: type.value, is_warmup: type.value === "warmup" } });
+                      setSetOptions(null);
+                    }}
+                  >
+                    <span className="num mr-1.5 text-muted">{type.badge}</span>
+                    {type.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="eyebrow pt-2">Reps in reserve</p>
+            <div className="grid grid-cols-6 gap-1.5">
+              {[null, 0, 1, 2, 3, 4].map((rir) => (
+                <button
+                  key={String(rir)}
+                  className={`press num h-10 rounded-full border text-sm ${setOptions.rir === rir || (rir === null && setOptions.rir == null) ? "border-fg bg-surface-2 font-semibold text-fg" : "border-line text-fg"}`}
+                  onClick={() => {
+                    saveSet.mutate({ setId: setOptions.id, patch: { rir } });
+                    setSetOptions(null);
+                  }}
+                >
+                  {rir === null ? "–" : rir === 4 ? "4+" : rir}
+                </button>
+              ))}
+            </div>
             <button
               className="flex w-full items-center gap-3 rounded-xl border border-rose-400/20 bg-rose-500/5 p-3 text-left text-sm text-rose-200"
               onClick={() => {
@@ -295,7 +335,7 @@ function Session() {
             >
               <Trash2 size={16} /> Delete set
             </button>
-            <p className="pt-1 text-xs text-slate-500">Warm-up sets do not count toward volume or records.</p>
+            <p className="pt-1 text-xs text-slate-500">Warm-up sets do not count toward volume or records. RIR is how many more reps you could have done.</p>
           </div>
         ) : null}
       </Sheet>
@@ -379,7 +419,7 @@ function SetRow({
         aria-label={`Set ${index + 1} options`}
         onClick={onMenu}
       >
-        {set.is_warmup ? "W" : index + 1}
+        {set.is_warmup || set.set_type === "warmup" ? "W" : set.set_type === "drop" ? "D" : set.set_type === "failure" ? "F" : index + 1}
       </button>
       <input className={inputClass} inputMode="decimal" value={weight} onChange={(event) => setWeight(event.target.value.replace(/[^\d.]/g, ""))} onBlur={saveIfChanged} aria-label="Weight" />
       <input className={inputClass} inputMode="numeric" value={reps} onChange={(event) => setReps(event.target.value.replace(/\D/g, ""))} onBlur={saveIfChanged} aria-label="Reps" />
@@ -471,5 +511,36 @@ function FinishSheet({
         </Button>
       </div>
     </Sheet>
+  );
+}
+
+const SET_TYPES = [
+  { value: "normal", label: "Normal", badge: "1" },
+  { value: "warmup", label: "Warm-up", badge: "W" },
+  { value: "drop", label: "Drop set", badge: "D" },
+  { value: "failure", label: "To failure", badge: "F" },
+] as const;
+
+// Last session of this exercise and the progression engine's next set (lib/logic/progression). Applied only on Use.
+function OverloadHint({ exerciseName, workoutId, units, onUse }: { exerciseName: string; workoutId: string; units: UnitSystem; onUse: (weightKg: number, reps: number) => void }) {
+  const history = useQuery({ queryKey: ["exercise-history", exerciseName, "last"], queryFn: () => exerciseHistory(exerciseName, 10), staleTime: 300_000 });
+  const recovery = useQuery({ queryKey: ["recovery", "days", 0], queryFn: () => listRecoveryDays(localDayKey()), staleTime: 300_000 });
+  const previous = (history.data ?? []).filter((s) => s.workout_id !== workoutId).at(-1);
+  const recoveryScore = recovery.data?.find((d) => d.day === localDayKey())?.recovery_score ?? null;
+  const next = previous ? recommendForSets(exerciseName, previous.sets, recoveryScore) : null;
+  if (!next) return null;
+  return (
+    <div className="mb-3 flex items-center gap-2 rounded-2xl border border-line px-3 py-2 text-xs">
+      <TrendingUp size={15} className="shrink-0 text-muted" />
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium text-fg">
+          Next: {next.recommended_sets} × {next.recommended_reps} @ {formatWeight(next.recommended_weight_kg, units)}
+        </span>
+        <span className="block text-[11px] leading-4 text-muted">{next.reason}</span>
+      </span>
+      <button className="press h-9 shrink-0 rounded-full bg-max px-3.5 text-xs font-semibold text-bg" onClick={() => onUse(next.recommended_weight_kg, next.recommended_reps)}>
+        Use
+      </button>
+    </div>
   );
 }

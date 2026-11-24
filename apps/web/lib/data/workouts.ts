@@ -15,6 +15,8 @@ function toSet(row: Record<string, unknown>): WorkoutSet {
     rpe: numOrNull(row.rpe),
     is_warmup: Boolean(row.is_warmup),
     completed: Boolean(row.completed),
+    set_type: (["normal", "warmup", "drop", "failure"].includes(String(row.set_type)) ? row.set_type : row.is_warmup ? "warmup" : "normal") as WorkoutSet["set_type"],
+    rir: numOrNull(row.rir),
   };
 }
 

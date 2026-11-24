@@ -103,8 +103,44 @@ export async function draftActivity(ctx: Ctx, args: Record<string, unknown>, tod
   return { result: { draft_id: id, kind: "activity", ...payload, pace: pace(payload) }, card: card(id, "activity", payload.title, payload) };
 }
 
+// Same formula and record types as the web logger (apps/web/lib/logic/workout.ts), so PRs line up.
+function e1rm(weight: number, reps: number): number {
+  if (reps <= 0 || weight <= 0) return 0;
+  if (reps === 1) return weight;
+  return Math.round(weight * (1 + Math.min(reps, 12) / 30) * 10) / 10;
+}
+
+async function recordPrs(ctx: Ctx, workoutId: string, achievedAt: string, p: WorkoutPayload): Promise<number> {
+  const names = [...new Set(p.exercises.map((e) => e.name))];
+  const { data } = await ctx.user.from("personal_records").select("exercise_name, record_type, value").eq("user_id", ctx.userId).in("exercise_name", names);
+  const prior = new Map<string, number>();
+  for (const r of (data ?? []) as Array<{ exercise_name: string; record_type: string; value: number }>) {
+    const key = `${r.exercise_name.toLowerCase()}|${r.record_type}`;
+    prior.set(key, Math.max(prior.get(key) ?? 0, Number(r.value)));
+  }
+  const rows = [];
+  for (const e of p.exercises) {
+    const sets = e.sets.filter((s) => (s.reps ?? 0) > 0);
+    if (!sets.length) continue;
+    const bests: Record<string, number> = {
+      max_weight: Math.max(0, ...sets.map((s) => s.weight_kg ?? 0)),
+      max_reps: Math.max(0, ...sets.map((s) => s.reps ?? 0)),
+      estimated_1rm: Math.max(0, ...sets.map((s) => e1rm(s.weight_kg ?? 0, s.reps ?? 0))),
+      volume: Math.round(sets.reduce((t, s) => t + (s.reps ?? 0) * (s.weight_kg ?? 0), 0) * 100) / 100,
+    };
+    for (const [type, value] of Object.entries(bests)) {
+      if (value <= 0) continue;
+      const before = prior.get(`${e.name.toLowerCase()}|${type}`);
+      if (before !== undefined && value <= before) continue;
+      rows.push({ user_id: ctx.userId, exercise_id: e.exercise_id, exercise_name: e.name, record_type: type, value, workout_id: workoutId, is_baseline: before === undefined, achieved_at: achievedAt });
+    }
+  }
+  if (rows.length) await ctx.user.from("personal_records").insert(rows);
+  return rows.filter((r) => !r.is_baseline).length;
+}
+
 // Writes the real rows. Used by the confirm_action tool (after a "yes") and by the card's Save button.
-export async function confirmAction(ctx: Ctx, id: string): Promise<{ saved: boolean; kind?: ActionKind; result_id?: string; error?: string }> {
+export async function confirmAction(ctx: Ctx, id: string): Promise<{ saved: boolean; kind?: ActionKind; result_id?: string; new_prs?: number; error?: string }> {
   const { data } = await ctx.user.from("coach_actions").select("id, kind, payload, status").eq("id", id).eq("user_id", ctx.userId).maybeSingle();
   if (!data) return { saved: false, error: "Draft not found." };
   if (data.status !== "pending") return { saved: false, error: `That draft was already ${data.status}.` };
@@ -140,8 +176,9 @@ export async function confirmAction(ctx: Ctx, id: string): Promise<{ saved: bool
       if (setError) return { saved: false, error: setError.message };
     }
   }
+  const newPrs = kind === "workout" ? await recordPrs(ctx, resultId, noonIso((data.payload as WorkoutPayload).date), data.payload as WorkoutPayload) : undefined;
   await ctx.user.from("coach_actions").update({ status: "saved", result_id: resultId, updated_at: new Date().toISOString() }).eq("id", id);
-  return { saved: true, kind, result_id: resultId };
+  return { saved: true, kind, result_id: resultId, new_prs: newPrs };
 }
 
 export async function discardAction(ctx: Ctx, id: string): Promise<void> {

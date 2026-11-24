@@ -1,6 +1,6 @@
 "use client";
 
-import type { Routine } from "@fitos/types";
+import type { Routine, UnitSystem, Workout } from "@fitos/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Dumbbell, History, ListChecks, Play, Plus } from "lucide-react";
 import Link from "next/link";
@@ -25,7 +25,7 @@ import { getActiveWorkout, listWorkouts, planFromRoutine, startWorkout, type Wor
 import { daysAgoKey, defaultWorkoutTitle, formatDuration, shortDate, startOfWeekIso } from "@/lib/logic/format";
 import { type ProgressionRecommendation, recommendFromHistory } from "@/lib/logic/progression";
 import { formatVolume, formatWeight, fromDisplayWeight, toDisplayWeight, weightUnit } from "@/lib/logic/units";
-import { completedSetCount, workoutDurationSeconds } from "@/lib/logic/workout";
+import { completedSetCount, muscleBreakdown, workoutDurationSeconds } from "@/lib/logic/workout";
 
 export default function WorkoutPage() {
   const profile = useProfile();
@@ -199,6 +199,8 @@ export default function WorkoutPage() {
           {hasActive ? <p className="mt-3 text-xs text-slate-500">Finish or discard the session in progress before starting another.</p> : null}
         </SectionCard>
 
+        <MuscleWeek workouts={week.data ?? []} units={units} />
+
         <SectionCard title="Routines" action={<Link href="/workout/routine" className="text-xs text-emerald-300">New routine</Link>}>
           <QueryView
             query={routines}
@@ -313,5 +315,31 @@ export default function WorkoutPage() {
         }}
       />
     </PullToRefresh>
+  );
+}
+
+function MuscleWeek({ workouts, units }: { workouts: Workout[]; units: UnitSystem }) {
+  const rows = muscleBreakdown(workouts);
+  if (!rows.length) return null;
+  const max = Math.max(...rows.map((r) => r.sets));
+  return (
+    <SectionCard title="This week by muscle">
+      <ul className="space-y-2">
+        {rows.map((r) => (
+          <li key={r.muscle}>
+            <div className="flex items-center justify-between text-xs">
+              <span className="capitalize text-fg">{r.muscle}</span>
+              <span className="num text-muted">
+                {r.sets} sets · {formatVolume(r.volume, units)}
+              </span>
+            </div>
+            <div className="mt-1 h-1.5 rounded-full bg-surface-3">
+              <div className="h-full rounded-full bg-max transition-[width] duration-700" style={{ width: `${(r.sets / max) * 100}%` }} />
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-[11px] text-muted">Working sets since Monday. Many lifters aim for about 10–20 hard sets per muscle per week.</p>
+    </SectionCard>
   );
 }

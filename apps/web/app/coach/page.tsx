@@ -225,7 +225,7 @@ function ActionCardView({ card, onLogged }: { card: CoachActionCard; onLogged: (
       const result = await confirmCoachAction(card.action.id);
       if (!result.saved) throw new Error(result.error ?? "Couldn't save that.");
       setState("saved");
-      onLogged(`${label} saved`);
+      onLogged(result.new_prs ? `${label} saved · ${result.new_prs} new PR${result.new_prs > 1 ? "s" : ""}` : `${label} saved`);
     } catch (error) {
       setState("pending");
       toast(error instanceof Error ? error.message : "Couldn't save that.", "error");

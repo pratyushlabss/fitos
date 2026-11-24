@@ -78,3 +78,19 @@ export const RECORD_LABELS: Record<PersonalRecordType, string> = {
   estimated_1rm: "Estimated 1RM",
   volume: "Best volume",
 };
+
+// Working sets and volume per muscle group across workouts (warm-ups excluded). Unknown muscle groups are "other".
+export function muscleBreakdown(workouts: Workout[]): Array<{ muscle: string; sets: number; volume: number }> {
+  const map = new Map<string, { sets: number; volume: number }>();
+  for (const workout of workouts) {
+    if (!workout.completed_at) continue;
+    for (const exercise of workout.exercises) {
+      const key = (exercise.muscle_group ?? "other").toLowerCase();
+      const current = map.get(key) ?? { sets: 0, volume: 0 };
+      current.sets += exercise.sets.filter(countsTowardVolume).length;
+      current.volume += exerciseVolume(exercise);
+      map.set(key, current);
+    }
+  }
+  return Array.from(map.entries()).map(([muscle, v]) => ({ muscle, sets: v.sets, volume: Math.round(v.volume) })).filter((m) => m.sets > 0).sort((a, b) => b.sets - a.sets);
+}
