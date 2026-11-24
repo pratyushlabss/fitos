@@ -554,6 +554,9 @@ const MODIFIERS = new Set(("a an and the with of some small large medium big hal
   "scoop scoops katori katoris roti rotis ladle ladles one two three four five six seven eight nine ten few couple handful little lot also then plus without no " +
   "medium-sized topped stuffed filled spread on in from at to my our some about approx around spiced").split(/\s+/));
 
+// Unit words that are also foods: kept as food words in the coverage check.
+const UNIT_FOODS = new Set(["roti", "rotis", "paratha", "parathas"]);
+
 // Generic dish forms: real words, but they don't say which food. "blorp kebab" is unknown, not "which kebab?".
 const GENERIC = new Set(("pie pies stew stews bake bakes baked kebab kebabs noodle noodles soup soups salad salads cake cakes roll rolls wrap wraps " +
   "casserole bowl sandwich sandwiches curry curries fry dish dishes snack mix gravy masala").split(/\s+/));
@@ -593,6 +596,11 @@ function lev(a: string, b: string, max: number): number {
 // one or two edits from something ("moonberry" -> "goosberry", "krellish" -> "relish").
 export function knownWord(word: string, vocab: Set<string>): boolean {
   if (vocab.has(word) || vocab.has(word.replace(/(es|s)$/, "")) || vocab.has(`${word}s`)) return true;
+  // 3-letter typos are one missing letter of a 4-letter food word ("idl" idli, "rav" rava, "alo" aloo, "bef" beef).
+  if (word.length === 3) {
+    for (const v of vocab) if (v.length === 4 && v[0] === word[0] && lev(word, v, 1) <= 1) return true;
+    return false;
+  }
   if (word.length < 4) return false;
   const max = word.length >= 7 ? 2 : 1;
   for (const v of vocab) if (v[0] === word[0] && Math.abs(v.length - word.length) <= max && lev(word, v, max) <= max) return true;
@@ -613,7 +621,8 @@ function covers(word: string, names: string[]): boolean {
 // or it's a real word plus something we don't know ("unicorn roti") and gets a clarifying question instead of a
 // silent match. Returns the gate result to use, or null when covered.
 export async function coverageGate(ctx: Ctx, segment: string, candidates: Candidate[]): Promise<GateResult | null> {
-  const words = parseSegment(segment).name.toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 3 && !MODIFIERS.has(w));
+  // All food words of the segment, including ones the parser reads as units ("roti" in "unicorn roti").
+  const words = segment.toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 3 && (!MODIFIERS.has(w) || UNIT_FOODS.has(w)));
   if (words.length < 2 || !candidates.length) return null;
   const top = candidates.slice(0, 3);
   const { data } = await (ctx.userId ? ctx.user : ctx.admin).from("foods").select("id, name, aliases").in("id", top.map((c) => c.food_id));
