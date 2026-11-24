@@ -77,6 +77,21 @@ test.describe.serial("live smoke (iPhone 14)", () => {
     await shot(page, "03b-score");
   });
 
+  test("recovery: Apple Health export import, then remove", async () => {
+    await page.goto("/recovery");
+    await page.locator('input[type="file"][accept^=".zip"]').setInputFiles("tests/live-smoke/fixtures/export.zip");
+    await expect(page.getByText(/Imported 1 days from 5 records/)).toBeVisible({ timeout: 30_000 });
+    const row = page.locator("tr", { hasText: "01-02" });
+    await expect(row).toContainText("Apple Health file");
+    await expect(row).toContainText("6,500");
+    await expect(row).toContainText("7h");
+    await expect(row).toContainText("62.5 ms");
+    await shot(page, "03c-health-import");
+    page.once("dialog", (dialog) => void dialog.accept());
+    await page.getByRole("button", { name: "Remove imported data" }).click();
+    await expect(page.getByText("Imported health data removed")).toBeVisible();
+  });
+
   test("search idli: ~39 kcal per 40 g piece from the food DB", async () => {
     await page.goto("/nutrition");
     await page.getByRole("button", { name: /^Add$/ }).first().click();

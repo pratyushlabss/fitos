@@ -6,6 +6,7 @@ import { Activity as ActivityIcon, HeartPulse, Moon, Sparkles } from "lucide-rea
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 
 import { useProfile } from "@/components/auth/AuthProvider";
+import { HealthImport } from "@/components/recovery/HealthImport";
 import { ScreenHeader } from "@/components/shell/ScreenHeader";
 import { Button } from "@/components/ui/Button";
 import { PullToRefresh } from "@/components/ui/PullToRefresh";
@@ -200,6 +201,7 @@ export default function RecoveryPage() {
           )}
           <p className="mt-3 text-xs text-slate-500">Estimate only, not a medical measurement.</p>
         </SectionCard>
+        <HealthImport />
         <HeartRateZones maxHr={profile.max_hr ?? null} measured={profile.max_hr_measured ?? false} birthYear={profile.birth_year ?? null} />
       </div>
     </PullToRefresh>
