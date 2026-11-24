@@ -16,7 +16,7 @@ import { SectionCard } from "@/components/ui/SectionCard";
 import { useToast } from "@/components/ui/Toast";
 import { isUsernameAvailable, normalizeUsername, updateMyProfile } from "@/lib/data/profile";
 import { GOALS } from "@/lib/logic/dashboard";
-import { fromDisplayLength, lengthUnit, toDisplayLength } from "@/lib/logic/units";
+import { fromDisplayLength, fromDisplayWeight, lengthUnit, toDisplayLength, toDisplayWeight, weightUnit } from "@/lib/logic/units";
 
 export default function EditProfilePage() {
   const profile = useProfile();
@@ -37,6 +37,12 @@ export default function EditProfilePage() {
     protein_target_g: String(profile.protein_target_g),
     carbs_target_g: String(profile.carbs_target_g),
     fat_target_g: String(profile.fat_target_g),
+    water_target_ml: String(profile.water_target_ml ?? 2500),
+    exercise_goal_min: String(profile.exercise_goal_min ?? 30),
+    active_days_goal: String(profile.active_days_goal ?? 4),
+    goal_weight: profile.goal_weight_kg ? String(toDisplayWeight(profile.goal_weight_kg, profile.unit_system)) : "",
+    max_hr: profile.max_hr ? String(profile.max_hr) : "",
+    max_hr_measured: profile.max_hr_measured ?? false,
   });
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm({ ...form, [key]: value });
   const digits = (value: string) => value.replace(/\D/g, "").slice(0, 5);
@@ -48,7 +54,24 @@ export default function EditProfilePage() {
       if (username !== profile.username && !(await isUsernameAvailable(username))) throw new Error(`@${username} is taken.`);
       const calories = Number(form.calorie_target);
       if (!(calories >= 800 && calories <= 8000)) throw new Error("Calorie target must be between 800 and 8000.");
+      const within = (value: string, min: number, max: number, label: string) => {
+        const n = Number(value);
+        if (!(n >= min && n <= max)) throw new Error(`${label} must be between ${min} and ${max}.`);
+        return n;
+      };
+      const water = within(form.water_target_ml, 500, 8000, "Water target (ml)");
+      const exerciseMin = within(form.exercise_goal_min, 5, 300, "Daily exercise goal (min)");
+      const activeDays = within(form.active_days_goal, 1, 7, "Active days per week");
+      const goalWeight = form.goal_weight ? Math.round(fromDisplayWeight(Number(form.goal_weight), form.unit_system) * 10) / 10 : null;
+      if (goalWeight !== null && !(goalWeight >= 25 && goalWeight <= 350)) throw new Error("Goal weight looks wrong.");
+      const maxHr = form.max_hr ? within(form.max_hr, 120, 230, "Max heart rate") : null;
       return updateMyProfile({
+        water_target_ml: water,
+        exercise_goal_min: exerciseMin,
+        active_days_goal: activeDays,
+        goal_weight_kg: goalWeight,
+        max_hr: maxHr,
+        max_hr_measured: maxHr !== null && form.max_hr_measured,
         display_name: form.display_name.trim(),
         username,
         bio: form.bio.trim() || null,
@@ -124,6 +147,31 @@ export default function EditProfilePage() {
                 <TextInput inputMode="numeric" value={form.fat_target_g} onChange={(event) => set("fat_target_g", digits(event.target.value))} />
               </Field>
             </div>
+            <div className="grid grid-cols-3 gap-2">
+              <Field label="Water (ml)">
+                <TextInput inputMode="numeric" value={form.water_target_ml} onChange={(event) => set("water_target_ml", digits(event.target.value))} />
+              </Field>
+              <Field label="Exercise (min/day)">
+                <TextInput inputMode="numeric" value={form.exercise_goal_min} onChange={(event) => set("exercise_goal_min", digits(event.target.value))} />
+              </Field>
+              <Field label="Active days/wk">
+                <TextInput inputMode="numeric" value={form.active_days_goal} onChange={(event) => set("active_days_goal", digits(event.target.value).slice(0, 1))} />
+              </Field>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Field label={`Goal weight (${weightUnit(form.unit_system)})`}>
+                <TextInput inputMode="decimal" placeholder="optional" value={form.goal_weight} onChange={(event) => set("goal_weight", event.target.value.replace(/[^\d.]/g, "").slice(0, 6))} />
+              </Field>
+              <Field label="Max heart rate">
+                <TextInput inputMode="numeric" placeholder="optional" value={form.max_hr} onChange={(event) => set("max_hr", digits(event.target.value).slice(0, 3))} />
+              </Field>
+            </div>
+            {form.max_hr ? (
+              <label className="flex min-h-[44px] items-center gap-2 text-xs text-fg">
+                <input type="checkbox" checked={form.max_hr_measured} onChange={(event) => set("max_hr_measured", event.target.checked)} />
+                Measured in a test (not estimated from age)
+              </label>
+            ) : null}
             <Field label={`Height (${lengthUnit(form.unit_system)})`}>
               <TextInput inputMode="decimal" value={form.height} onChange={(event) => set("height", event.target.value.replace(/[^\d.]/g, ""))} />
             </Field>

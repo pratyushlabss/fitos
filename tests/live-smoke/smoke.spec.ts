@@ -66,6 +66,17 @@ test.describe.serial("live smoke (iPhone 14)", () => {
     await shot(page, "03-signed-in");
   });
 
+  test("home: FitOS score card, water add and undo", async () => {
+    await page.goto("/");
+    const card = page.getByRole("region", { name: "FitOS score" });
+    await expect(card).toBeVisible();
+    await card.getByRole("button", { name: "+250" }).click();
+    await expect(card.getByText(/^250 \/ 2,500 ml$/)).toBeVisible();
+    await card.getByRole("button", { name: "Undo 250 ml" }).click();
+    await expect(card.getByText(/^0 \/ 2,500 ml$/)).toBeVisible();
+    await shot(page, "03b-score");
+  });
+
   test("search idli: ~39 kcal per 40 g piece from the food DB", async () => {
     await page.goto("/nutrition");
     await page.getByRole("button", { name: /^Add$/ }).first().click();

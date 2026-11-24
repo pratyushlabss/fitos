@@ -26,6 +26,12 @@ function toProfile(row: Record<string, unknown>): Profile {
     activity_level: (row.activity_level as Profile["activity_level"]) ?? "moderate",
     nudges_enabled: row.nudges_enabled === undefined ? true : Boolean(row.nudges_enabled),
     tdee_estimate: row.tdee_estimate === null || row.tdee_estimate === undefined ? null : num(row.tdee_estimate),
+    water_target_ml: row.water_target_ml == null ? 2500 : num(row.water_target_ml),
+    exercise_goal_min: row.exercise_goal_min == null ? 30 : num(row.exercise_goal_min),
+    active_days_goal: row.active_days_goal == null ? 4 : num(row.active_days_goal),
+    goal_weight_kg: row.goal_weight_kg == null ? null : num(row.goal_weight_kg),
+    max_hr: row.max_hr == null ? null : num(row.max_hr),
+    max_hr_measured: Boolean(row.max_hr_measured),
   };
 }
 

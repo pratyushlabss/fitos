@@ -47,6 +47,8 @@ export type WorkoutSet = {
   rpe: number | null;
   is_warmup: boolean;
   completed: boolean;
+  set_type?: "normal" | "warmup" | "drop" | "failure";
+  rir?: number | null;
 };
 
 export type WorkoutExercise = {
@@ -128,6 +130,12 @@ export type Profile = {
   activity_level?: "sedentary" | "light" | "moderate" | "active" | "very_active";
   nudges_enabled?: boolean;
   tdee_estimate?: number | null;
+  water_target_ml?: number;
+  exercise_goal_min?: number;
+  active_days_goal?: number;
+  goal_weight_kg?: number | null;
+  max_hr?: number | null;
+  max_hr_measured?: boolean;
 };
 
 export type ProfileCard = {
@@ -414,6 +422,8 @@ export type PostComment = {
   user_id: string;
   body: string;
   created_at: string;
+  parent_id?: string | null;
+  edited_at?: string | null;
   profiles: { username: string | null; display_name: string; avatar_url: string | null } | null;
 };
 

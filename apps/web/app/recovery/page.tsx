@@ -16,6 +16,7 @@ import { useToast } from "@/components/ui/Toast";
 import { localDayKey } from "@/lib/data/base";
 import { getCheckIn, listRecoveryDays, loadDayFeatures, saveCheckIn, saveRecoveryDay } from "@/lib/data/recovery";
 import { daysAgoKey } from "@/lib/logic/format";
+import { hrZones } from "@/lib/logic/hrZones";
 import { type ComponentKey, componentName, explain, scoreDay } from "@/lib/logic/recovery";
 
 type Form = { sleep_hours: number; sleep_quality: number; stress: number; soreness: number; resting_hr: string };
@@ -99,6 +100,10 @@ export default function RecoveryPage() {
       <ScreenHeader eyebrow="Recovery" title="Know your training window" subtitle="Your check-in plus today's training and meals." />
 
       <div className="space-y-5">
+        {/* Honest data source note: the web can't read a watch. */}
+        <p className="rounded-2xl border border-dashed border-line px-4 py-3 text-xs leading-5 text-muted">
+          Values here are what you enter (manual). Live heart rate, HRV and sleep stages from a watch need Apple Health in a native app, which isn&apos;t available on the web version of FitOS.
+        </p>
         <section className="rounded-3xl border border-emerald-300/20 bg-[linear-gradient(145deg,rgba(16,185,129,.18),rgba(15,23,42,.92))] p-5">
           <div className="flex items-start justify-between gap-4">
             <div>
@@ -195,6 +200,7 @@ export default function RecoveryPage() {
           )}
           <p className="mt-3 text-xs text-slate-500">Estimate only, not a medical measurement.</p>
         </SectionCard>
+        <HeartRateZones maxHr={profile.max_hr ?? null} measured={profile.max_hr_measured ?? false} birthYear={profile.birth_year ?? null} />
       </div>
     </PullToRefresh>
   );
@@ -270,5 +276,36 @@ function MetricSlider({ label, value, onChange, icon }: { label: string; value: 
       </span>
       <input className="h-2 w-full cursor-pointer accent-emerald-400" type="range" min="0" max="100" value={value} onChange={(event) => onChange(Number(event.target.value))} />
     </label>
+  );
+}
+
+function HeartRateZones({ maxHr, measured, birthYear }: { maxHr: number | null; measured: boolean; birthYear: number | null }) {
+  const zones = hrZones(maxHr, measured, birthYear);
+  return (
+    <SectionCard title="Heart-rate zones">
+      {zones ? (
+        <div className="space-y-2">
+          <p className="text-xs text-muted">
+            Max <span className="num text-fg">{zones.max}</span> bpm ·{" "}
+            {zones.basis === "measured" ? "measured in a test" : "estimated from your age (can be off by 10+ bpm). Add a measured max in Edit profile."}
+          </p>
+          <ul className="space-y-1.5">
+            {zones.zones.map((z) => (
+              <li key={z.zone} className="flex items-center gap-3 text-sm">
+                <span className="num flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-max text-xs font-semibold text-bg" style={{ opacity: 0.35 + z.zone * 0.13 }}>
+                  {z.zone}
+                </span>
+                <span className="min-w-0 flex-1 text-fg">{z.name}</span>
+                <span className="num text-xs text-muted">
+                  {z.low}–{z.high} bpm
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <p className="text-sm text-muted">Add your birth year or a measured max heart rate in Edit profile to see your zones.</p>
+      )}
+    </SectionCard>
   );
 }

@@ -9,6 +9,7 @@ import { ScreenHeader } from "@/components/shell/ScreenHeader";
 import { AnimatedNumber } from "@/components/motion/AnimatedNumber";
 import { MacroBar } from "@/components/motion/MacroBar";
 import { TiltCard } from "@/components/motion/TiltCard";
+import { DailyScoreCard } from "@/components/home/DailyScoreCard";
 import { RingHero } from "@/components/home/RingHero";
 import { Avatar } from "@/components/ui/Avatar";
 import { PullToRefresh } from "@/components/ui/PullToRefresh";
@@ -80,6 +81,17 @@ export default function HomePage() {
       />
       <div className="space-y-4">
         <CoachCard />
+        <DailyScoreCard
+          day={today}
+          kcal={totals.calories}
+          kcalTarget={targets.calories}
+          protein={totals.protein_g}
+          proteinTarget={targets.protein_g}
+          mealsLogged={totals.calories > 0}
+          recoveryScore={score}
+          goals={{ exerciseMin: profile.exercise_goal_min ?? 30, activeDays: profile.active_days_goal ?? 4, waterMl: profile.water_target_ml ?? 2500 }}
+          ready={!meals.isPending && !recovery.isPending}
+        />
         {insight.data ? (
           <section className="rounded-card border border-fg/60 bg-surface-1 p-5" aria-label={insight.data.title}>
             <div className="flex items-start justify-between gap-3">
