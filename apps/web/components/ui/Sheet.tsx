@@ -4,7 +4,8 @@ import { AnimatePresence, motion, type PanInfo, useDragControls, useReducedMotio
 import { X } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 
-// Spring bottom sheet; drag the handle or header down to dismiss.
+// Spring bottom sheet in liquid glass; drag the handle or header down to dismiss. The backdrop only dims: a
+// full-screen backdrop blur was recomputed every frame while the sheet animated.
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   const reduced = useReducedMotion();
   const controls = useDragControls();
@@ -29,7 +30,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
       {open ? (
         <div className="fixed inset-0 z-40 flex items-end justify-center" role="dialog" aria-modal="true" aria-label={title}>
           <motion.button
-            className="absolute inset-0 bg-black/70 backdrop-blur-[2px]"
+            className="absolute inset-0 bg-black/45"
             aria-label="Close"
             onClick={onClose}
             initial={{ opacity: 0 }}
@@ -38,7 +39,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
             transition={{ duration: 0.2 }}
           />
           <motion.div
-            className="relative flex max-h-[88dvh] w-full max-w-phone flex-col rounded-t-[28px] border border-b-0 border-line bg-surface-1 pb-[max(env(safe-area-inset-bottom),16px)]"
+            className="glass-sheet relative flex max-h-[88dvh] w-full max-w-phone flex-col rounded-t-[28px] pb-[max(env(safe-area-inset-bottom),16px)]"
             initial={{ y: reduced ? 0 : "100%", opacity: reduced ? 0 : 1 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: reduced ? 0 : "100%", opacity: reduced ? 0 : 1 }}

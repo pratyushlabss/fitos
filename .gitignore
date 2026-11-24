@@ -44,3 +44,4 @@ tests/coach-eval/.progress.json
 test-results/
 playwright-report/
 tests/live-smoke/screens/
+/deno.lock

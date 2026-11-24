@@ -81,24 +81,25 @@ export default function SocialPage() {
     <PullToRefresh onRefresh={refresh}>
       <ScreenHeader eyebrow="Social" title="Train together" subtitle="Workouts, progress, and people who keep showing up." />
       <div className="space-y-5">
+        {/* Search pill and two matching 44 px icon buttons, all one height. */}
         <div className="flex items-center gap-2">
-          <label className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl border border-white/10 bg-slate-900/80 px-3 py-2.5">
-            <Search size={17} className="text-slate-500" />
+          <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full border border-line bg-surface-1 px-3.5">
+            <Search size={17} className="shrink-0 text-muted" />
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Find athletes"
               autoCapitalize="none"
-              className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-slate-600"
+              className="min-w-0 flex-1 bg-transparent text-sm text-fg outline-none placeholder:text-muted"
             />
           </label>
-          <Button variant="secondary" aria-label="Notifications" className="relative" onClick={() => setNotificationsOpen(true)}>
-            <Bell size={17} />
-            {requests > 0 ? <span className="absolute -right-1 -top-1 h-4 min-w-4 rounded-full bg-rose-500 px-1 text-[10px] leading-4 text-white">{requests}</span> : null}
-          </Button>
-          <Link href="/chat" aria-label="Messages" className="relative inline-flex items-center justify-center rounded-xl bg-slate-800 px-4 py-2.5 text-white hover:bg-slate-700">
-            <MessageCircle size={17} />
-            {unread > 0 ? <span className="absolute -right-1 -top-1 h-4 min-w-4 rounded-full bg-rose-500 px-1 text-[10px] leading-4 text-white">{unread}</span> : null}
+          <button type="button" aria-label={requests > 0 ? `Notifications, ${requests} new` : "Notifications"} className="press relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface-1 text-fg" onClick={() => setNotificationsOpen(true)}>
+            <Bell size={18} strokeWidth={1.75} />
+            {requests > 0 ? <CountBadge count={requests} /> : null}
+          </button>
+          <Link href="/chat" aria-label={unread > 0 ? `Messages, ${unread} unread` : "Messages"} data-press className="press relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface-1 text-fg">
+            <MessageCircle size={18} strokeWidth={1.75} />
+            {unread > 0 ? <CountBadge count={unread} /> : null}
           </Link>
         </div>
 
@@ -342,5 +343,13 @@ function NotificationsSheet({ open, onClose }: { open: boolean; onClose: () => v
         </QueryView>
       </div>
     </Sheet>
+  );
+}
+
+function CountBadge({ count }: { count: number }) {
+  return (
+    <span className="num absolute -right-0.5 -top-0.5 min-w-[18px] rounded-full border-2 border-bg bg-max px-1 text-center text-[10px] font-semibold leading-[14px] text-bg">
+      {count > 9 ? "9+" : count}
+    </span>
   );
 }

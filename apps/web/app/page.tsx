@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, ChevronRight, Dumbbell, MessageCircle, Moon, X } from "lucide-react";
+import { Activity, ChevronRight, Dumbbell, MessageCircle, Moon, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 
 import { useProfile } from "@/components/auth/AuthProvider";
@@ -9,7 +9,7 @@ import { ScreenHeader } from "@/components/shell/ScreenHeader";
 import { AnimatedNumber } from "@/components/motion/AnimatedNumber";
 import { MacroBar } from "@/components/motion/MacroBar";
 import { TiltCard } from "@/components/motion/TiltCard";
-import { HomeHero } from "@/components/three/HomeHero";
+import { RingHero } from "@/components/home/RingHero";
 import { Avatar } from "@/components/ui/Avatar";
 import { PullToRefresh } from "@/components/ui/PullToRefresh";
 import { ShareCardButton } from "@/components/ui/ShareCardButton";
@@ -79,6 +79,7 @@ export default function HomePage() {
         subtitle=""
       />
       <div className="space-y-4">
+        <CoachCard />
         {insight.data ? (
           <section className="rounded-card border border-fg/60 bg-surface-1 p-5" aria-label={insight.data.title}>
             <div className="flex items-start justify-between gap-3">
@@ -105,7 +106,7 @@ export default function HomePage() {
               <Skeleton className="h-40 w-40 !rounded-full" />
             </div>
           ) : (
-            <HomeHero
+            <RingHero
               ratio={ratio}
               streak={streakDays}
               center={
@@ -227,20 +228,6 @@ export default function HomePage() {
           </QueryView>
         </section>
 
-        <section className="rounded-card border border-line bg-surface-1 p-5" aria-label="Coach">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="eyebrow">Coach</h2>
-            <span className="num text-[11px] text-muted">&gt;_</span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {["What should I eat tonight?", "How much protein is left?", "Plan tomorrow's session"].map((prompt) => (
-              <Link key={prompt} href="/coach" data-press className="press inline-flex min-h-[44px] items-center rounded-full border border-line px-4 text-xs text-fg">
-                {prompt}
-              </Link>
-            ))}
-          </div>
-        </section>
-
         {lastWorkout ? (
           <section className="rounded-card border border-line bg-surface-1 p-5">
             <div className="mb-3 flex items-center justify-between">
@@ -288,5 +275,33 @@ function WorkoutCard({ eyebrow, title, body, cta, href, strong = false }: { eyeb
       <p className="mt-1 text-sm text-muted">{body}</p>
       <span className={`${buttonClass.base} ${strong ? buttonClass.primary : buttonClass.outline} mt-5 w-full`}>{cta}</span>
     </Link>
+  );
+}
+
+// One entry point for everything: questions, and logging meals, workouts, weigh-ins and runs. Prompts pre-fill
+// the coach's input (nothing is sent or saved until the user taps send and then Save).
+const COACH_PROMPTS = ["I ran 5 km in 28 min", "Did 3x10 bench at 60 kg", "I weigh 77.5 kg today", "What should I eat tonight?"];
+
+function CoachCard() {
+  return (
+    <section className="rounded-card border border-line bg-surface-1 p-4" aria-label="Coach">
+      <Link href="/coach" data-press className="press flex items-center gap-3">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-max text-bg">
+          <Sparkles size={20} strokeWidth={1.75} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-base font-semibold text-fg">Coach</span>
+          <span className="block truncate text-xs text-muted">Ask anything, or log meals, workouts, weight and runs</span>
+        </span>
+        <ChevronRight size={18} strokeWidth={1.5} className="text-muted" />
+      </Link>
+      <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+        {COACH_PROMPTS.map((prompt) => (
+          <Link key={prompt} href={`/coach?q=${encodeURIComponent(prompt)}`} prefetch={false} data-press className="press inline-flex min-h-[40px] shrink-0 items-center rounded-full border border-line px-3.5 text-xs text-fg">
+            {prompt}
+          </Link>
+        ))}
+      </div>
+    </section>
   );
 }

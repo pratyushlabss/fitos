@@ -4,6 +4,7 @@ import { encodeBase64 } from "jsr:@std/encoding@1/base64";
 import { AiError, aiInfo, callLimits } from "../_shared/ai.ts";
 import { authenticate, serviceClient } from "../_shared/auth.ts";
 import { coachReply } from "../_shared/coach.ts";
+import { confirmAction, discardAction } from "../_shared/coach_actions.ts";
 import { foodBreakdown } from "../_shared/coach_tools.ts";
 import { corsHeaders, fail, json, preflight } from "../_shared/cors.ts";
 import { analyzePhoto, analyzeText, confirmDraft, createCtx, type MealType, previewMatch, searchFoods, THRESHOLDS } from "../_shared/pipeline.ts";
@@ -70,6 +71,12 @@ Deno.serve(async (req) => {
         await auth.userClient.from("food_analyses").update({ status: "discarded" }).eq("id", String(body.analysis_id ?? "")).eq("status", "pending");
         return json(req, { ok: true });
       }
+      // Coach drafts for workouts, weigh-ins and cardio: the card's Save / Discard buttons (no AI call).
+      case "confirm_action":
+        return json(req, await confirmAction(ctx, String(body.id ?? "")));
+      case "discard_action":
+        await discardAction(ctx, String(body.id ?? ""));
+        return json(req, { ok: true });
       case "breakdown":
         return json(req, await foodBreakdown(ctx, String(body.food_id ?? ""), Number(body.grams) || null));
       case "preview":

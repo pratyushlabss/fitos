@@ -51,6 +51,11 @@
   --max: 0 0 0;
 }
 
+/* Height reserved above the floating tab bar (66px bar + 10px margin + 8px gap) for composers and action buttons. */
+:root {
+  --nav-h: 84px;
+}
+
 html,
 body {
   min-height: 100%;
@@ -147,13 +152,79 @@ textarea,
   .dither {
     filter: url(#fitos-dither);
   }
-  .grain {
-    position: fixed;
-    inset: 0;
-    z-index: 60;
-    pointer-events: none;
-    opacity: 0.05;
-    mix-blend-mode: overlay;
+  /* Liquid glass (tab bar, sheets, sticky headers): translucent tint, strong blur with extra saturation, a bright
+     hairline edge and a soft drop shadow. Kept off cards so scrolling stays cheap. */
+  .glass {
+    background: rgb(var(--bg) / 0.72);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+    border: 1px solid rgb(var(--max) / 0.12);
+    box-shadow:
+      inset 0 1px 0 rgb(var(--max) / 0.14),
+      0 8px 32px rgb(0 0 0 / 0.18);
+  }
+  /* Sheets hold forms and long text: same glass, more opaque so content stays readable over any page. */
+  .glass-sheet {
+    background: rgb(var(--s1) / 0.82);
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    backdrop-filter: blur(28px) saturate(180%);
+    border: 1px solid rgb(var(--max) / 0.1);
+    border-bottom: 0;
+    box-shadow: inset 0 1px 0 rgb(var(--max) / 0.16), 0 -12px 40px rgb(0 0 0 / 0.25);
+  }
+  /* Small floating chips: glass tint and edge without the drop shadow (shadows merged into a band in rows). */
+  .glass-chip {
+    background: rgb(var(--bg) / 0.78);
+    -webkit-backdrop-filter: blur(16px) saturate(170%);
+    backdrop-filter: blur(16px) saturate(170%);
+    border: 1px solid rgb(var(--max) / 0.12);
+  }
+  .glass-thumb {
+    background: rgb(var(--max) / 0.1);
+    box-shadow: inset 0 1px 0 rgb(var(--max) / 0.18), inset 0 -1px 0 rgb(var(--max) / 0.05);
+  }
+}
+
+/* Film grain as a tiny tiled background: rasterised once. (A fixed full-screen SVG with mix-blend-mode made iOS
+   recomposite the whole screen on every scroll frame.) */
+body {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-sheet {
+    background: rgb(var(--s1));
+  }
+  .glass {
+    background: rgb(var(--bg) / 0.94);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass-sheet {
+    background: rgb(var(--s1));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .glass {
+    background: rgb(var(--bg) / 0.96);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+.ring-fill {
+  transition: stroke-dashoffset 0.9s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s;
+}
+.gem-float {
+  animation: gem-float 6s ease-in-out infinite;
+}
+@keyframes gem-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(8deg);
   }
 }
 

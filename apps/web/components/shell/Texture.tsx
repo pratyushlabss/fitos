@@ -1,4 +1,4 @@
-// Static film grain plus the shared 1-bit dither filter. Rendered once, never animated.
+// The shared 1-bit dither filter. Film grain is a tiled body background in globals.css.
 export function Texture() {
   return (
     <>
@@ -16,13 +16,6 @@ export function Texture() {
             </feComponentTransfer>
           </filter>
         </defs>
-      </svg>
-      <svg aria-hidden="true" className="grain h-full w-full">
-        <filter id="fitos-grain">
-          <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" stitchTiles="stitch" />
-          <feColorMatrix type="saturate" values="0" />
-        </filter>
-        <rect width="100%" height="100%" filter="url(#fitos-grain)" />
       </svg>
     </>
   );

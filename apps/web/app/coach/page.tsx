@@ -2,7 +2,7 @@
 
 import type { CoachMessage, FoodDraft } from "@fitos/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Send, Sparkles } from "lucide-react";
+import { ArrowLeft, Check, Send, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
@@ -12,11 +12,11 @@ import { Sheet } from "@/components/ui/Sheet";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { localDayKey } from "@/lib/data/base";
-import { addToPlan, type CoachCard, coachHistory, coachStream, confirmDraft, type FoodBreakdown, foodBreakdown } from "@/lib/data/nutrition";
+import { addToPlan, type CoachActionCard, type CoachCard, coachHistory, coachStream, confirmCoachAction, confirmDraft, discardCoachAction, type FoodBreakdown, foodBreakdown } from "@/lib/data/nutrition";
 import { defaultMealType } from "@/lib/logic/dashboard";
 import { macrosFor, sumMacros } from "@/lib/logic/nutrition";
 
-const QUICK_PROMPTS = ["What's left today?", "Log my breakfast", "What did I eat yesterday?", "How much protein is in my usual breakfast?"];
+const QUICK_PROMPTS = ["What's left today?", "Log my breakfast", "I did 3x10 bench at 60 kg", "I ran 5 km in 28 min", "I weigh 77.5 kg today", "How was my week?"];
 
 type Local = CoachMessage & { drafts?: FoodDraft[]; cards?: CoachCard[]; chips?: string[]; pending?: boolean };
 
@@ -31,8 +31,18 @@ export default function CoachPage() {
   const messages: Local[] = [...(history.data ?? []), ...local];
 
   useEffect(() => {
-    bottom.current?.scrollIntoView({ block: "end" });
+    bottom.current?.scrollIntoView({ block: "end", behavior: messages.length > 1 ? "smooth" : "auto" });
   }, [messages.length]);
+
+  // Prompts from the home screen arrive as ?q=: pre-fill only, nothing is sent until the user taps send.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("q");
+    if (q) setInput(q.slice(0, 1000));
+  }, []);
+
+  const invalidateLogs = () => {
+    for (const key of ["meals", "nutrition-history", "workouts", "records", "exercise-history", "activities", "measurements", "progress", "recovery", "streak", "feed"]) void queryClient.invalidateQueries({ queryKey: [key] });
+  };
 
   const send = useMutation({
     mutationFn: (text: string) =>
@@ -59,10 +69,7 @@ export default function CoachPage() {
           { id: `a-${Date.now()}`, role: "assistant", content: result.reply, created_at: new Date().toISOString(), drafts: result.logged ? [] : result.drafts, cards: result.cards ?? [], chips },
         ];
       });
-      if (result.logged) {
-        void queryClient.invalidateQueries({ queryKey: ["meals"] });
-        void queryClient.invalidateQueries({ queryKey: ["nutrition-history"] });
-      }
+      if (result.logged) invalidateLogs();
       void queryClient.invalidateQueries({ queryKey: ["nutrition-history"] });
     },
     onError: (error, text) => {
@@ -79,24 +86,24 @@ export default function CoachPage() {
   }
 
   return (
-    <div className="flex min-h-[calc(100dvh-12rem)] flex-col">
+    <div className="flex flex-col pb-36">
       <div className="mb-4 flex items-center gap-3">
-        <Link href="/nutrition" className="rounded-full p-1 text-slate-400" aria-label="Back to nutrition">
+        <Link href="/" className="press flex h-11 w-11 items-center justify-center rounded-full text-muted" aria-label="Back to home">
           <ArrowLeft size={18} />
         </Link>
         <div>
-          <p className="text-xs uppercase tracking-[0.18em] text-accent">Coach</p>
-          <h1 className="text-xl font-semibold text-white">Nutrition coach</h1>
+          <p className="eyebrow">All-in-one</p>
+          <h1 className="text-xl font-semibold text-fg">Coach</h1>
         </div>
       </div>
 
-      <div className="flex-1 space-y-2">
+      <div className="flex-1 space-y-2.5">
         {history.isPending ? (
           <SkeletonList rows={4} height="h-12" />
         ) : history.isError ? (
           <ErrorState message={history.error.message} onRetry={() => void history.refetch()} />
         ) : messages.length === 0 ? (
-          <EmptyState icon={<Sparkles size={20} />} title="Ask about your food" body="Calories left, what you ate on Monday, or log a meal by describing it. Nothing is saved until you say yes." />
+          <EmptyState icon={<Sparkles size={20} />} title="Ask your coach anything" body="Food, training, runs or weight. Describe a meal, a workout, a run or a weigh-in and the coach drafts it. Nothing is saved until you tap Save." />
         ) : (
           messages.map((message) => {
             const mine = message.role === "user";
@@ -124,8 +131,7 @@ export default function CoachPage() {
                   {(message.cards ?? []).map((card, i) => (
                     <CoachCardView key={i} card={card} onLogged={(text) => {
                       toast(text, "success");
-                      void queryClient.invalidateQueries({ queryKey: ["meals"] });
-                      void queryClient.invalidateQueries({ queryKey: ["nutrition-history"] });
+                      invalidateLogs();
                     }} />
                   ))}
                   {(message.drafts ?? [])
@@ -152,16 +158,17 @@ export default function CoachPage() {
         <div ref={bottom} />
       </div>
 
-      <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] mt-4 space-y-2">
-        <div className="flex gap-1.5 overflow-x-auto pb-1">
+      {/* Pinned above the tab bar (fixed, not sticky: sticky floated mid-screen on short conversations). */}
+      <div className="fixed inset-x-0 bottom-[calc(var(--nav-h)+env(safe-area-inset-bottom))] z-20 mx-auto w-full max-w-phone space-y-2 px-3">
+        <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
           {QUICK_PROMPTS.map((prompt) => (
-            <button key={prompt} className="shrink-0 rounded-full border border-white/10 bg-slate-900/90 px-3 py-1.5 text-xs text-slate-300" disabled={send.isPending} onClick={() => submit(prompt)}>
+            <button key={prompt} className="glass-chip press shrink-0 rounded-full px-3 py-1.5 text-xs text-fg" disabled={send.isPending} onClick={() => submit(prompt)}>
               {prompt}
             </button>
           ))}
         </div>
         <form
-          className="flex gap-2 rounded-2xl border border-white/10 bg-panel/95 p-2 backdrop-blur"
+          className="glass flex gap-2 rounded-[26px] p-1.5"
           onSubmit={(event) => {
             event.preventDefault();
             submit(input);
@@ -170,12 +177,13 @@ export default function CoachPage() {
           <input
             value={input}
             onChange={(event) => setInput(event.target.value.slice(0, 1000))}
-            placeholder="Ask, or describe what you ate"
-            className="min-w-0 flex-1 rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2.5 text-base text-white outline-none placeholder:text-slate-600 focus:border-emerald-300/40"
+            placeholder="Ask, or tell me what you ate, lifted or ran"
+            enterKeyHint="send"
+            className="min-w-0 flex-1 rounded-full bg-transparent px-3.5 py-2.5 text-base text-fg outline-none placeholder:text-muted"
           />
-          <Button type="submit" aria-label="Send" disabled={!input.trim() || send.isPending}>
-            <Send size={16} />
-          </Button>
+          <button type="submit" aria-label="Send" disabled={!input.trim() || send.isPending} className="press flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-max text-bg transition-opacity disabled:opacity-30">
+            <Send size={17} />
+          </button>
         </form>
       </div>
 
@@ -202,6 +210,63 @@ export default function CoachPage() {
 
 // Coach cards: meal options, plans, swaps, matches and breakdowns. Numbers are from the database; "Log this" saves them as shown.
 function CoachCardView({ card, onLogged }: { card: CoachCard; onLogged: (message: string) => void }) {
+  if (card.kind === "action") return <ActionCardView card={card} onLogged={onLogged} />;
+  return <FoodCardView card={card} onLogged={onLogged} />;
+}
+
+// Workout, weigh-in and run drafts. Save writes them through the server (no AI call), so it works offline from the model.
+function ActionCardView({ card, onLogged }: { card: CoachActionCard; onLogged: (message: string) => void }) {
+  const toast = useToast();
+  const [state, setState] = useState<"pending" | "saving" | "saved" | "discarded">("pending");
+  const label = { workout: "Workout", weight: "Weigh-in", activity: "Activity" }[card.action.kind];
+  async function save() {
+    setState("saving");
+    try {
+      const result = await confirmCoachAction(card.action.id);
+      if (!result.saved) throw new Error(result.error ?? "Couldn't save that.");
+      setState("saved");
+      onLogged(`${label} saved`);
+    } catch (error) {
+      setState("pending");
+      toast(error instanceof Error ? error.message : "Couldn't save that.", "error");
+    }
+  }
+  return (
+    <div className="mt-2 rounded-xl border border-line bg-bg/60 p-3 text-xs">
+      <div className="flex items-center justify-between gap-2">
+        <p className="eyebrow">{label}</p>
+        {state === "saved" ? (
+          <span className="inline-flex items-center gap-1 text-[11px] text-fg">
+            <Check size={13} /> Saved
+          </span>
+        ) : state === "discarded" ? (
+          <span className="text-[11px] text-muted">Discarded</span>
+        ) : null}
+      </div>
+      <p className="mt-1 text-sm font-medium text-fg">{card.title}</p>
+      <ul className="num mt-1 space-y-0.5 text-[11px] text-muted">
+        {card.action.lines.map((line, i) => (
+          <li key={i}>{line}</li>
+        ))}
+      </ul>
+      {state === "pending" || state === "saving" ? (
+        <div className="mt-2.5 grid grid-cols-2 gap-2">
+          <Button variant="secondary" className="px-2 py-1.5 text-xs" disabled={state === "saving"} onClick={() => {
+            setState("discarded");
+            void discardCoachAction(card.action.id).catch(() => undefined);
+          }}>
+            Discard
+          </Button>
+          <Button className="px-2 py-1.5 text-xs" disabled={state === "saving"} onClick={() => void save()}>
+            {state === "saving" ? "Saving…" : "Save"}
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function FoodCardView({ card, onLogged }: { card: Exclude<CoachCard, CoachActionCard>; onLogged: (message: string) => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [breakdown, setBreakdown] = useState<FoodBreakdown | null>(null);
   async function run(key: string, task: () => Promise<string>) {

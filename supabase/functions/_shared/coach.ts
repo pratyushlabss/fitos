@@ -1,4 +1,5 @@
 import { chat, chatStream, type ChatMessage, type ToolDef } from "./ai.ts";
+import { type ActionCard, confirmAction, draftActivity, draftWeight, draftWorkout } from "./coach_actions.ts";
 import { COACH_PROMPT, TOOL_RULES } from "./coach_prompt.ts";
 import { collectFacts, stripNumbers, tagEstimates, untracedNumbers } from "./grounding.ts";
 import { embed, toVector } from "./embed.ts";
@@ -37,10 +38,26 @@ export const TOOLS: ToolDef[] = [
   { name: "suggest_swaps", description: "3 swaps from the database in the same category or cuisine that are better for a goal, with exact deltas.", parameters: obj({ food_id: { type: "string" }, goal: { type: "string", enum: ["more_protein", "less_fat", "more_fibre", "less_sodium", "fewer_kcal"] } }, ["food_id", "goal"]) },
   { name: "nutrient_gaps", description: "Average fibre, protein, iron, calcium, sodium and sugar over 7 or 14 days against reference targets; top 2 gaps with foods that close them.", parameters: obj({ days: { type: "integer", enum: [7, 14] } }) },
   { name: "plan_week", description: "Seven days of meals hitting targets, respecting veg days, dislikes and the user's usual foods. Saved for one-tap logging.", parameters: obj({ diet: DIET, kcal: { type: "number" }, protein_g: { type: "number" } }) },
+  {
+    name: "draft_workout",
+    description: "Turn a strength workout the user did into a draft (exercises with sets of reps and kg). Nothing is saved until confirm_action.",
+    parameters: obj({
+      title: { type: "string" },
+      date: DATE,
+      exercises: { type: "array", items: { type: "object", properties: { name: { type: "string" }, sets: { type: "array", items: { type: "object", properties: { reps: { type: "integer" }, weight_kg: { type: "number" }, rpe: { type: "number" } } } } }, required: ["name", "sets"] } },
+    }, ["exercises"]),
+  },
+  { name: "draft_weight", description: "Draft a body-weight weigh-in in kg. Nothing is saved until confirm_action.", parameters: obj({ weight_kg: { type: "number" }, date: DATE }, ["weight_kg"]) },
+  { name: "draft_activity", description: "Draft a run, ride, walk or hike (distance in km and/or duration in minutes). Nothing is saved until confirm_action.", parameters: obj({ sport: { type: "string", enum: ["run", "ride", "walk", "hike", "other"] }, distance_km: { type: "number" }, duration_min: { type: "number" }, title: { type: "string" }, date: DATE }, ["sport"]) },
+  { name: "confirm_action", description: "Save a workout, weigh-in or activity draft after the user said yes in a later message.", parameters: obj({ draft_id: { type: "string" } }, ["draft_id"]) },
   { name: "save_memory", description: "Store a lasting preference the user stated about themselves.", parameters: obj({ note: { type: "string" } }, ["note"]) },
 ];
 
 export const TOOL_LABELS: Record<string, string> = {
+  draft_workout: "drafted your workout",
+  draft_weight: "drafted your weigh-in",
+  draft_activity: "drafted your activity",
+  confirm_action: "saved it",
   get_day_summary: "checked today's log",
   get_history: "looked at your history",
   get_workouts: "checked your workouts",
@@ -291,7 +308,7 @@ export function planDay(pool: PoolFood[], kcal: number, protein: number, used: S
 
 // ---------- tools ----------
 
-export type Card = {
+export type Card = ActionCard | {
   kind: "options" | "plan" | "review" | "swaps" | "breakdown" | "foods";
   title: string;
   options?: Option[];
@@ -365,6 +382,14 @@ async function runTool(ctx: Ctx, name: string, args: Record<string, unknown>, to
       const saved = await confirmDraft(ctx, { analysis_id: String(data.id), meal_type: draft.meal_type ?? "snacks", date: draft.date ?? today, source: "chat", items: draft.items });
       return { result: { saved: saved.logged, meal_type: draft.meal_type, date: draft.date } };
     }
+    case "draft_workout":
+      return await draftWorkout(ctx, args, today);
+    case "draft_weight":
+      return await draftWeight(ctx, args, today);
+    case "draft_activity":
+      return await draftActivity(ctx, args, today);
+    case "confirm_action":
+      return { result: await confirmAction(ctx, String(args.draft_id ?? "")) };
     case "suggest_meals": {
       const summary = await daySummary(ctx, today);
       const meal = (["breakfast", "lunch", "dinner", "snacks"].includes(String(args.meal_type)) ? args.meal_type : defaultMeal(ctx.timezone)) as MealType;
@@ -547,6 +572,7 @@ export async function coachReply(ctx: Ctx, message: string, onEvent?: (event: Co
         if (output.draft) drafts.push(output.draft);
         if (output.card) cards.push(output.card);
         if (call.name === "confirm_log") logged += num((output.result as { saved?: number }).saved);
+        if (call.name === "confirm_action" && (output.result as { saved?: boolean }).saved) logged += 1;
         messages.push({ role: "tool", toolCallId: call.id, name: call.name, content: JSON.stringify(output.result).slice(0, 2500) });
       }
     }

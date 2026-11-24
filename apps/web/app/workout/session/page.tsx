@@ -215,7 +215,7 @@ function Session() {
       </div>
 
       {rest ? (
-        <div className="fixed inset-x-0 bottom-[calc(72px+env(safe-area-inset-bottom))] z-30 mx-auto flex w-[calc(100%-32px)] max-w-[398px] items-center gap-3 rounded-2xl border border-emerald-300/30 bg-slate-900/95 px-4 py-3 shadow-xl backdrop-blur">
+        <div className="fixed inset-x-0 bottom-[calc(var(--nav-h)+env(safe-area-inset-bottom))] z-30 mx-auto flex w-[calc(100%-32px)] max-w-[398px] items-center gap-3 rounded-2xl border border-emerald-300/30 bg-slate-900/95 px-4 py-3 shadow-xl backdrop-blur">
           <Timer size={18} className="text-emerald-300" />
           <div className="flex-1">
             <p className="text-xs text-slate-400">Rest</p>

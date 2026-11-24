@@ -44,7 +44,7 @@ export function PwaSupport() {
   }
 
   return (
-    <div className="fixed inset-x-0 bottom-[calc(76px+env(safe-area-inset-bottom))] z-30 mx-auto w-[calc(100%-32px)] max-w-[398px] rounded-2xl border border-emerald-300/25 bg-slate-900/95 p-4 shadow-xl backdrop-blur" role="dialog" aria-label="Install FitOS">
+    <div className="fixed inset-x-0 bottom-[calc(var(--nav-h)+env(safe-area-inset-bottom))] z-30 mx-auto w-[calc(100%-32px)] max-w-[398px] rounded-2xl border border-emerald-300/25 bg-slate-900/95 p-4 shadow-xl backdrop-blur" role="dialog" aria-label="Install FitOS">
       <button className="absolute right-2 top-2 rounded-full p-1.5 text-slate-400" onClick={dismiss} aria-label="Dismiss">
         <X size={16} />
       </button>

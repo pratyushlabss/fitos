@@ -9,7 +9,6 @@ import { Suspense, useEffect, useRef, useState } from "react";
 
 import { useAuth } from "@/components/auth/AuthProvider";
 import { Avatar } from "@/components/ui/Avatar";
-import { Button } from "@/components/ui/Button";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { listConversations, listMessages, markConversationRead, sendMessage, subscribeToMessages } from "@/lib/data/messaging";
@@ -23,11 +22,7 @@ export default function ThreadPage() {
 }
 
 function formatTime(iso: string): string {
-  const date = new Date(iso);
-  const today = new Date().toDateString() === date.toDateString();
-  return today
-    ? date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
-    : date.toLocaleDateString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  return new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 }
 
 function Thread() {
@@ -56,8 +51,12 @@ function Thread() {
     });
   }, [id, queryClient, userId]);
 
+  const loaded = useRef(false);
   useEffect(() => {
-    bottom.current?.scrollIntoView({ block: "end" });
+    if (!messages.data?.length) return;
+    // Jump on first load, glide for new messages.
+    bottom.current?.scrollIntoView({ block: "end", behavior: loaded.current ? "smooth" : "auto" });
+    loaded.current = true;
   }, [messages.data?.length]);
 
   const send = useMutation({
@@ -84,41 +83,59 @@ function Thread() {
 
   if (!id) return <ErrorState message="No conversation selected." />;
 
+  const list = messages.data ?? [];
+  const first = other?.display_name?.split(" ")[0] ?? "";
+
   return (
-    <div className="flex min-h-[calc(100dvh-12rem)] flex-col">
-      <div className="mb-4 flex items-center gap-3">
-        <Link href="/chat" className="rounded-full p-1 text-slate-400" aria-label="Back to messages">
+    <div className="flex flex-col pb-24">
+      {/* Glass header that stays put while the conversation scrolls under it. */}
+      <div className="glass sticky top-[calc(env(safe-area-inset-top)+0.5rem)] z-10 -mx-1 mb-4 flex items-center gap-2 rounded-full py-1.5 pl-1.5 pr-4">
+        <Link href="/chat" className="press flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-fg" aria-label="Back to messages">
           <ArrowLeft size={18} />
         </Link>
         {other ? (
-          <Link href={`/social/profile?id=${other.other_user_id}`} className="flex min-w-0 items-center gap-3">
+          <Link href={`/social/profile?id=${other.other_user_id}`} className="flex min-w-0 items-center gap-2.5">
             <Avatar name={other.display_name} url={other.avatar_url} size="sm" />
-            <span className="min-w-0">
-              <strong className="block truncate text-white">{other.display_name}</strong>
-              <span className="text-xs text-slate-500">@{other.username}</span>
+            <span className="min-w-0 leading-tight">
+              <strong className="block truncate text-sm text-fg">{other.display_name}</strong>
+              <span className="text-[11px] text-muted">@{other.username}</span>
             </span>
           </Link>
         ) : (
-          <span className="text-slate-400">Conversation</span>
+          <span className="text-sm text-muted">Conversation</span>
         )}
       </div>
 
-      <div className="flex-1 space-y-2">
+      <div className="flex-1">
         {messages.isPending ? (
           <SkeletonList rows={5} height="h-12" />
         ) : messages.isError ? (
           <ErrorState message={messages.error.message} onRetry={() => void messages.refetch()} />
-        ) : messages.data.length === 0 ? (
+        ) : list.length === 0 ? (
           <EmptyState title="No messages yet" body="Say hi, share a PR, or plan your next session." />
         ) : (
-          messages.data.map((message) => {
+          list.map((message, i) => {
             const mine = message.sender_id === userId;
+            const prev = list[i - 1];
+            const next = list[i + 1];
+            const newDay = !prev || new Date(prev.created_at).toDateString() !== new Date(message.created_at).toDateString();
+            // Consecutive messages from one sender within 5 minutes form a group: tight spacing, one timestamp.
+            const joinsPrev = !newDay && prev?.sender_id === message.sender_id && Date.parse(message.created_at) - Date.parse(prev.created_at) < 300_000;
+            const joinsNext = next && next.sender_id === message.sender_id && new Date(next.created_at).toDateString() === new Date(message.created_at).toDateString() && Date.parse(next.created_at) - Date.parse(message.created_at) < 300_000;
+            const pending = message.id.startsWith("pending-");
             return (
-              <div key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-                <div className={`max-w-[80%] rounded-2xl px-3 py-2 ${mine ? "bg-emerald-400/20" : "bg-slate-800"} ${message.id.startsWith("pending-") ? "opacity-60" : ""}`}>
-                  <p className="selectable whitespace-pre-wrap break-words text-sm leading-6 text-slate-100">{message.body}</p>
-                  <p className="mt-0.5 text-right text-[10px] text-slate-500">{message.id.startsWith("pending-") ? "Sending…" : formatTime(message.created_at)}</p>
+              <div key={message.id}>
+                {newDay ? <p className="num my-3 text-center text-[10px] uppercase tracking-[0.14em] text-muted">{dayLabel(message.created_at)}</p> : null}
+                <div className={`flex ${mine ? "justify-end" : "justify-start"} ${joinsPrev ? "mt-0.5" : "mt-2.5"}`}>
+                  <div
+                    className={`max-w-[78%] px-3.5 py-2 ${mine ? "bg-max text-bg" : "bg-surface-2 text-fg"} ${pending ? "opacity-60" : ""} ${
+                      mine ? `rounded-[20px] ${joinsNext ? "rounded-br-md" : "rounded-br-[6px]"} ${joinsPrev ? "rounded-tr-md" : ""}` : `rounded-[20px] ${joinsNext ? "rounded-bl-md" : "rounded-bl-[6px]"} ${joinsPrev ? "rounded-tl-md" : ""}`
+                    }`}
+                  >
+                    <p className="selectable whitespace-pre-wrap break-words text-[15px] leading-[1.35]">{message.body}</p>
+                  </div>
                 </div>
+                {!joinsNext ? <p className={`num mt-1 px-1 text-[10px] text-muted ${mine ? "text-right" : "text-left"}`}>{pending ? "Sending…" : formatTime(message.created_at)}</p> : null}
               </div>
             );
           })
@@ -127,22 +144,32 @@ function Thread() {
       </div>
 
       <form
-        className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] mt-4 flex gap-2 rounded-2xl border border-white/10 bg-panel/95 p-2 backdrop-blur"
+        className="glass fixed inset-x-0 bottom-[calc(var(--nav-h)+env(safe-area-inset-bottom))] z-20 mx-auto flex w-[calc(100%-24px)] max-w-[406px] gap-2 rounded-[26px] p-1.5"
         onSubmit={(event) => {
           event.preventDefault();
-          if (body.trim()) send.mutate(body.trim());
+          if (body.trim() && !send.isPending) send.mutate(body.trim());
         }}
       >
         <input
           value={body}
           onChange={(event) => setBody(event.target.value.slice(0, 4000))}
-          placeholder={`Message ${other?.display_name?.split(" ")[0] ?? ""}`}
-          className="min-w-0 flex-1 rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2.5 text-base text-white outline-none placeholder:text-slate-600 focus:border-emerald-300/40"
+          placeholder={first ? `Message ${first}` : "Message"}
+          enterKeyHint="send"
+          className="min-w-0 flex-1 rounded-full bg-transparent px-3.5 py-2.5 text-base text-fg outline-none placeholder:text-muted"
         />
-        <Button type="submit" aria-label="Send message" disabled={!body.trim()}>
-          <Send size={16} />
-        </Button>
+        <button type="submit" aria-label="Send message" disabled={!body.trim()} className="press flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-max text-bg transition-opacity disabled:opacity-30">
+          <Send size={17} />
+        </button>
       </form>
     </div>
   );
+}
+
+function dayLabel(iso: string): string {
+  const date = new Date(iso);
+  const today = new Date();
+  const yesterday = new Date(Date.now() - 86_400_000);
+  if (date.toDateString() === today.toDateString()) return "Today";
+  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 }

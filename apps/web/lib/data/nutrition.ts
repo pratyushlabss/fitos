@@ -421,7 +421,9 @@ export async function coachHistory(limit = 40): Promise<CoachMessage[]> {
 
 export type CoachOption = { title: string; why: string; items: DraftItem[]; totals: { kcal: number; protein_g: number; carbs_g: number; fat_g: number } };
 type CoachPlan = { meals: Array<{ meal: MealType; items: DraftItem[]; totals: CoachOption["totals"] }>; totals: CoachOption["totals"]; within?: { kcal: boolean; protein: boolean } };
-export type CoachCard = {
+// Workout, weigh-in and cardio drafts from the coach: saved only through confirmCoachAction.
+export type CoachActionCard = { kind: "action"; title: string; action: { id: string; kind: "workout" | "weight" | "activity"; status: "pending"; lines: string[] } };
+export type CoachCard = CoachActionCard | {
   kind: "options" | "plan" | "review" | "swaps" | "breakdown" | "foods";
   title: string;
   options?: CoachOption[];
@@ -452,6 +454,14 @@ export async function addToPlan(title: string, meal: MealType, items: DraftItem[
   const userId = await currentUserId();
   unwrap(await supabase.from("meal_plans").insert({ user_id: userId, kind: "custom", title, days: [{ date: localDayKey(), plan: { meals: [{ meal, items }] } }] }));
 }
+export async function confirmCoachAction(id: string): Promise<{ saved: boolean; kind?: string; error?: string }> {
+  return nutritionAi({ action: "confirm_action", id });
+}
+
+export async function discardCoachAction(id: string): Promise<void> {
+  await nutritionAi({ action: "discard_action", id });
+}
+
 export type CoachResult = { reply: string; drafts: FoodDraft[]; cards?: CoachCard[]; tools_used?: string[]; logged?: number };
 export type CoachEvent = { type: "tool"; name: string; label: string } | { type: "delta"; text: string } | { type: "reset" };
 

@@ -49,6 +49,8 @@ test.describe.serial("live smoke (iPhone 14)", () => {
     expect((await page.request.get(icon ?? "/apple-touch-icon.png")).status()).toBe(200);
     expect((await page.request.get("/sw.js")).status()).toBe(200);
     await expect.poll(() => page.evaluate(async () => Boolean(await navigator.serviceWorker?.getRegistration())), { timeout: 20_000 }).toBe(true);
+    // Signed out, the app redirects / to /login/; let that finish so the next test's navigation isn't interrupted.
+    await page.waitForURL(/\/login\/?$/, { timeout: 15_000 }).catch(() => undefined);
     await shot(page, "01-home");
     expect(consoleErrors, consoleErrors.join("\n")).toEqual([]);
   });

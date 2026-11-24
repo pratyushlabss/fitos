@@ -196,7 +196,7 @@ export default function NutritionPage() {
       </div>
 
       <button
-        className="press fixed bottom-[calc(env(safe-area-inset-bottom)+76px)] right-[max(1rem,calc((100vw-430px)/2+1rem))] z-30 inline-flex min-h-[56px] items-center gap-2 rounded-full bg-max px-5 text-sm font-semibold text-bg"
+        className="press fixed bottom-[calc(var(--nav-h)+env(safe-area-inset-bottom))] right-[max(1rem,calc((100vw-430px)/2+1rem))] z-30 inline-flex min-h-[56px] items-center gap-2 rounded-full bg-max px-5 text-sm font-semibold text-bg"
         onClick={() => setCamera(true)}
       >
         <Plus size={20} strokeWidth={2} /> Log food
