@@ -1,6 +1,7 @@
 "use client";
 
 import { Share, SquarePlus, X } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 const DISMISS_KEY = "fitos-install-hint-dismissed";
@@ -18,6 +19,8 @@ function isStandalone(): boolean {
 
 export function PwaSupport() {
   const [showHint, setShowHint] = useState(false);
+  // Home only: floating over other screens it covered their bottom buttons (Log food, Delete, Save).
+  const onHome = (usePathname() ?? "/") === "/";
 
   useEffect(() => {
     if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
@@ -32,7 +35,7 @@ export function PwaSupport() {
     if (!dismissed && isIosSafari() && !isStandalone()) setShowHint(true);
   }, []);
 
-  if (!showHint) return null;
+  if (!showHint || !onHome) return null;
 
   function dismiss() {
     setShowHint(false);

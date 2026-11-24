@@ -99,3 +99,28 @@ export function projectRoute(points: GeoPoint[], width: number, height: number, 
     })
     .join(" ");
 }
+
+// Seconds for each completed kilometre, from point timestamps. Gaps over 60 s between points are pauses (or lost
+// signal) and don't count toward a split, so pausing doesn't inflate split times.
+export function kmSplits(points: GeoPoint[]): number[] {
+  const splits: number[] = [];
+  let meters = 0;
+  let seconds = 0;
+  for (let i = 1; i < points.length; i += 1) {
+    const a = points[i - 1];
+    const b = points[i];
+    const dt = a.recorded_at && b.recorded_at ? (Date.parse(b.recorded_at) - Date.parse(a.recorded_at)) / 1000 : 0;
+    if (!(dt > 0 && dt <= 60)) continue;
+    const d = distanceBetween(a, b);
+    meters += d;
+    seconds += dt;
+    if (meters >= 1000 && d > 0) {
+      // The part of this step past the kilometre mark belongs to the next split, pro rata by distance.
+      const carry = dt * Math.min((meters - 1000) / d, 1);
+      splits.push(Math.round(seconds - carry));
+      meters -= 1000;
+      seconds = carry;
+    }
+  }
+  return splits;
+}

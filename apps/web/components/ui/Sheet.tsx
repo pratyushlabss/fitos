@@ -2,13 +2,18 @@
 
 import { AnimatePresence, motion, type PanInfo, useDragControls, useReducedMotion } from "framer-motion";
 import { X } from "lucide-react";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 // Spring bottom sheet in liquid glass; drag the handle or header down to dismiss. The backdrop only dims: a
 // full-screen backdrop blur was recomputed every frame while the sheet animated.
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   const reduced = useReducedMotion();
   const controls = useDragControls();
+  // Rendered into <body>: inside a page, a transformed ancestor (pull-to-refresh) traps z-index and the tab bar or
+  // install banner could cover the sheet's bottom buttons.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   useEffect(() => {
     if (!open) return;
     const previous = document.body.style.overflow;
@@ -25,7 +30,8 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
     if (info.offset.y > 120 || info.velocity.y > 600) onClose();
   };
 
-  return (
+  if (!mounted) return null;
+  return createPortal(
     <AnimatePresence>
       {open ? (
         <div className="fixed inset-0 z-40 flex items-end justify-center" role="dialog" aria-modal="true" aria-label={title}>
@@ -66,6 +72,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
           </motion.div>
         </div>
       ) : null}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }

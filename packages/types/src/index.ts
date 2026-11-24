@@ -80,7 +80,8 @@ export type ActivitySource =
   | "apple_health"
   | "health_connect"
   | "gpx"
-  | "fit";
+  | "fit"
+  | "manual";
 
 export type GeoPoint = {
   lat: number;
@@ -98,7 +99,7 @@ export type Activity = {
   ended_at: string | null;
   duration_s: number;
   distance_m: number;
-  elevation_gain_m: number;
+  elevation_gain_m: number | null;
   avg_pace_s_per_km: number | null;
   polyline: GeoPoint[];
   visibility: Visibility;

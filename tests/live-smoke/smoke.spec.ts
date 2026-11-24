@@ -92,6 +92,23 @@ test.describe.serial("live smoke (iPhone 14)", () => {
     await expect(page.getByText("Imported health data removed")).toBeVisible();
   });
 
+  test("run log: start screen, manual 5 km in 28 min, detail, delete", async () => {
+    await page.goto("/activity");
+    await expect(page.getByRole("button", { name: "Start run" })).toBeVisible();
+    await shot(page, "03d-run-log");
+    await page.getByRole("button", { name: "Log manually" }).click();
+    await page.getByPlaceholder("5.00").fill("5");
+    await page.getByRole("textbox", { name: "Minutes" }).fill("28");
+    await expect(page.getByText("5:36/km average")).toBeVisible();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.waitForURL(/\/activity\/detail/);
+    await expect(page.getByText("5.00 km").first()).toBeVisible();
+    await shot(page, "03e-run-detail");
+    page.once("dialog", (dialog) => void dialog.accept());
+    await page.getByRole("button", { name: "Delete" }).click();
+    await page.waitForURL((u) => !u.pathname.includes("/detail"));
+  });
+
   test("search idli: ~39 kcal per 40 g piece from the food DB", async () => {
     await page.goto("/nutrition");
     await page.getByRole("button", { name: /^Add$/ }).first().click();

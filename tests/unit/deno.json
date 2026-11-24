@@ -1,1 +1,4 @@
-{ "imports": { "@fitos/types": "../../packages/types/src/index.ts" } }
+{
+  "imports": { "@fitos/types": "../../packages/types/src/index.ts" },
+  "compilerOptions": { "lib": ["deno.window", "dom"] }
+}

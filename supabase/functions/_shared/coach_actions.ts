@@ -159,7 +159,7 @@ export async function confirmAction(ctx: Ctx, id: string): Promise<{ saved: bool
       user_id: ctx.userId, sport: p.sport, source: "manual", title: p.title, started_at: start,
       ended_at: durationS ? new Date(Date.parse(start) + durationS * 1000).toISOString() : null,
       duration_s: durationS, distance_m: p.distance_km ? p.distance_km * 1000 : null,
-      avg_pace_s_per_km: p.distance_km && durationS ? Math.round(durationS / p.distance_km) : null, visibility: "private",
+      avg_pace_s_per_km: p.distance_km && durationS ? Math.round(durationS / p.distance_km) : null, elevation_gain_m: null, visibility: "private",
     }).select("id").single();
     if (error) return { saved: false, error: error.message };
     resultId = String(row.id);

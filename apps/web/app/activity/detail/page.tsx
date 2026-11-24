@@ -53,7 +53,7 @@ function ActivityDetail() {
         { label: "Distance", value: formatDistance(a.distance_m) },
         { label: "Time", value: formatDuration(a.duration_s) },
         { label: a.sport === "ride" ? "Speed" : "Pace", value: a.sport === "ride" && a.duration_s > 0 ? `${((a.distance_m / 1000) / (a.duration_s / 3600)).toFixed(1)} km/h` : formatPace(a.avg_pace_s_per_km) },
-        { label: "Climb", value: `${Math.round(a.elevation_gain_m)} m` },
+        { label: "Climb", value: a.elevation_gain_m === null ? "–" : `${Math.round(a.elevation_gain_m)} m` },
       ],
       lines: [`${caloriesEstimate(a.sport, a.distance_m)} kcal estimated`],
       footer: `@${profile.username ?? "fitos"}`,
@@ -87,7 +87,7 @@ function ActivityDetail() {
           <StatCard label="Distance" value={formatDistance(a.distance_m)} accent />
           <StatCard label="Time" value={formatDuration(a.duration_s)} />
           <StatCard label="Pace" value={formatPace(a.avg_pace_s_per_km)} />
-          <StatCard label="Climb" value={`${Math.round(a.elevation_gain_m)} m`} hint={`${caloriesEstimate(a.sport, a.distance_m)} kcal est.`} />
+          <StatCard label="Climb" value={a.elevation_gain_m === null ? "–" : `${Math.round(a.elevation_gain_m)} m`} hint={`${caloriesEstimate(a.sport, a.distance_m)} kcal est.`} />
         </div>
         {mine ? (
           <div className="grid grid-cols-2 gap-2">

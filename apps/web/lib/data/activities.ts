@@ -12,7 +12,7 @@ function toActivity(row: Record<string, unknown>): Activity {
     ended_at: (row.ended_at as string | null) ?? null,
     duration_s: num(row.duration_s),
     distance_m: num(row.distance_m),
-    elevation_gain_m: num(row.elevation_gain_m),
+    elevation_gain_m: numOrNull(row.elevation_gain_m),
     avg_pace_s_per_km: numOrNull(row.avg_pace_s_per_km),
     polyline: (row.polyline as GeoPoint[] | null) ?? [],
     visibility: (row.visibility as Visibility) ?? "private",

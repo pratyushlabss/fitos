@@ -51,6 +51,34 @@
   --max: 0 0 0;
 }
 
+/* Activity ring colours (the only saturated colours in the UI): exercise, protein, active days. */
+:root {
+  --ring-1-a: 250 17 79;
+  --ring-1-b: 255 92 138;
+  --ring-2-a: 146 232 42;
+  --ring-2-b: 196 255 80;
+  --ring-3-a: 0 208 255;
+  --ring-3-b: 110 236 255;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --ring-1-a: 230 0 70;
+    --ring-1-b: 255 60 120;
+    --ring-2-a: 80 190 0;
+    --ring-2-b: 140 225 20;
+    --ring-3-a: 0 160 220;
+    --ring-3-b: 40 200 245;
+  }
+}
+:root[data-theme="light"] {
+  --ring-1-a: 230 0 70;
+  --ring-1-b: 255 60 120;
+  --ring-2-a: 80 190 0;
+  --ring-2-b: 140 225 20;
+  --ring-3-a: 0 160 220;
+  --ring-3-b: 40 200 245;
+}
+
 /* Height reserved above the floating tab bar (66px bar + 10px margin + 8px gap) for composers and action buttons. */
 :root {
   --nav-h: 84px;

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Droplet, Undo2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
+import { ActivityRings } from "@/components/ui/ActivityRings";
 import { useToast } from "@/components/ui/Toast";
 import { addWater, deleteWater, movementForDay, recentScores, saveDailyScore, waterForDay } from "@/lib/data/daily";
 import { dailyScore, rings, type ScoreInputs } from "@/lib/logic/score";
@@ -79,7 +80,14 @@ export function DailyScoreCard({ day, kcal, kcalTarget, protein, proteinTarget, 
   return (
     <section className="rounded-card border border-line bg-surface-1 p-5" aria-label="FitOS score">
       <div className="flex items-center gap-5">
-        <Rings exercise={ring.exercise} protein={ring.protein} consistency={ring.consistency} />
+        <ActivityRings
+          size={124}
+          rings={[
+            { label: "Exercise", value: ring.exercise, color: "ring-1" },
+            { label: "Protein", value: ring.protein, color: "ring-2" },
+            { label: "Active days", value: ring.consistency, color: "ring-3" },
+          ]}
+        />
         <div className="min-w-0 flex-1">
           <p className="eyebrow">FitOS score</p>
           <p className="num mt-1 text-[44px] font-semibold leading-none text-max">{result?.score ?? "–"}</p>
@@ -90,9 +98,9 @@ export function DailyScoreCard({ day, kcal, kcalTarget, protein, proteinTarget, 
       </div>
 
       <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
-        <RingLegend label="Exercise" value={`${movement.data?.exerciseMin ?? 0}/${goals.exerciseMin} min`} tone="bg-max" />
-        <RingLegend label="Protein" value={`${Math.round(protein)}/${proteinTarget} g`} tone="bg-max/60" />
-        <RingLegend label="Active days" value={`${movement.data?.activeDaysThisWeek ?? 0}/${goals.activeDays}`} tone="bg-max/30" />
+        <RingLegend label="Exercise" value={`${movement.data?.exerciseMin ?? 0}/${goals.exerciseMin} min`} color="ring-1" />
+        <RingLegend label="Protein" value={`${Math.round(protein)}/${proteinTarget} g`} color="ring-2" />
+        <RingLegend label="Active days" value={`${movement.data?.activeDaysThisWeek ?? 0}/${goals.activeDays}`} color="ring-3" />
       </dl>
 
       <div className="mt-4 flex items-center gap-2 rounded-2xl border border-line px-3 py-2">
@@ -140,37 +148,13 @@ export function DailyScoreCard({ day, kcal, kcalTarget, protein, proteinTarget, 
   );
 }
 
-function RingLegend({ label, value, tone }: { label: string; value: string; tone: string }) {
+function RingLegend({ label, value, color }: { label: string; value: string; color: string }) {
   return (
     <div>
-      <dt className="flex items-center justify-center gap-1.5 text-[11px] text-muted">
-        <span className={`h-1.5 w-1.5 rounded-full ${tone}`} aria-hidden="true" />
+      <dt className="text-[11px] font-semibold" style={{ color: `rgb(var(--${color}-a))` }}>
         {label}
       </dt>
-      <dd className="num mt-0.5 text-xs text-fg">{value}</dd>
+      <dd className="num mt-0.5 text-sm text-fg">{value}</dd>
     </div>
-  );
-}
-
-// Three concentric rings; fill animates with stroke-dashoffset (see .ring-fill). Past 100% the ring stays full.
-function Rings({ exercise, protein, consistency }: { exercise: number; protein: number; consistency: number }) {
-  const rows = [
-    { r: 44, value: exercise, opacity: 1 },
-    { r: 33, value: protein, opacity: 0.6 },
-    { r: 22, value: consistency, opacity: 0.32 },
-  ];
-  return (
-    <svg viewBox="0 0 104 104" className="h-[104px] w-[104px] shrink-0 -rotate-90" role="img" aria-label={`Exercise ${Math.round(exercise * 100)}%, protein ${Math.round(protein * 100)}%, active days ${Math.round(consistency * 100)}%`}>
-      {rows.map(({ r, value, opacity }) => {
-        const c = 2 * Math.PI * r;
-        const filled = Math.min(Math.max(value, 0), 1);
-        return (
-          <g key={r}>
-            <circle cx="52" cy="52" r={r} fill="none" stroke="rgb(var(--s3))" strokeWidth="8" />
-            <circle cx="52" cy="52" r={r} fill="none" stroke={`rgb(var(--max) / ${opacity})`} strokeWidth="8" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - filled)} className="ring-fill" style={{ opacity: filled > 0 ? 1 : 0 }} />
-          </g>
-        );
-      })}
-    </svg>
   );
 }
